@@ -51,9 +51,7 @@ import com.movistat.app.Movie
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.Viewing
 import com.movistat.app.actorSuggestions
-import com.movistat.app.companionSuggestions
 import com.movistat.app.directorSuggestions
-import com.movistat.app.placeSuggestions
 import com.movistat.app.splitTags
 import com.movistat.app.todayEpochDay
 import kotlinx.coroutines.launch
@@ -112,10 +110,7 @@ private fun MovieForm(
 
     var addViewing by remember { mutableStateOf(true) }
     var date by remember { mutableStateOf(todayEpochDay()) }
-    var place by remember { mutableStateOf("") }
     var medium by remember { mutableStateOf("Cine") }
-    var companions by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
 
     var titleError by remember { mutableStateOf(false) }
 
@@ -143,10 +138,7 @@ private fun MovieForm(
             Viewing(
                 movieId = 0,
                 dateEpochDay = date,
-                place = place.trim(),
                 medium = medium,
-                companions = companions.splitTags().joinToString(", "),
-                notes = notes.trim(),
             )
         } else {
             null
@@ -241,15 +233,7 @@ private fun MovieForm(
             }
             if (addViewing) {
                 DateField("Fecha en que la vi", date, { date = it })
-                TagsField("Lugar (cine, casa de…)", place, { place = it }, entries.placeSuggestions(), single = true)
                 MediumChips(medium) { medium = it }
-                TagsField("Acompañantes", companions, { companions = it }, entries.companionSuggestions())
-                OutlinedTextField(
-                    notes, { notes = it },
-                    label = { Text("Notas de la función") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 
