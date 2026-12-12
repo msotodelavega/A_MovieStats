@@ -3,10 +3,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFC107"
-        android:pathData="M32,38h44a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4H32a4,4 0,0 1,-4 -4V42a4,4 0,0 1,4 -4z" />
-    <path
-        android:fillColor="#0E0E12"
-        android:pathData="M48,46l14,8l-14,8z" />
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.9"
+        android:scaleY="0.9">
+        <!-- M -->
+        <path
+            android:fillColor="#FFC107"
+            android:pathData="M28,76L28,32L40,32L54,42L68,32L80,32L80,76L70,76L70,40L54,56L38,40L38,76Z" />
+        <!-- Triángulo de play dentro de la M -->
+        <path
+            android:fillColor="#E53935"
+            android:pathData="M46,58L46,75L63,66.5Z" />
+    </group>
 </vector>
