@@ -1,23 +1,31 @@
 package com.movistat.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AssistChip
@@ -46,7 +54,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +78,8 @@ private val SORTS = listOf(
 )
 private val MODES = listOf("Películas", "Actor / actriz", "Director")
 
+private val FULL_WIDTH: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+
 /** Orden local para las filmografías (TMDB las devuelve sin ordenar). */
 private fun sortLocal(items: List<TmdbItem>, idx: Int): List<TmdbItem> = when (idx) {
     1 -> items.filter { it.votes >= 50 }.sortedByDescending { it.rating }
@@ -79,24 +91,25 @@ private fun sortLocal(items: List<TmdbItem>, idx: Int): List<TmdbItem> = when (i
 }
 
 /**
- * Catálogo de TMDB (siempre al día): buscar por título, por actor o por director,
- * filtrar por año y género, o explorar cartelera, estrenos y populares.
+ * Catálogo de películas (TMDB, siempre al día): cartelera, populares, estrenos y mejor
+ * calificadas en cuadrícula de pósters; búsqueda por título, actor o director; filtros por
+ * año y género. Al tocar una película se agrega a "Mis películas".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen(
+fun CatalogScreen(
     vm: MovistatViewModel,
-    onBack: () -> Unit,
     onPicked: () -> Unit,
     onManual: () -> Unit,
     onOpenExisting: (Long) -> Unit,
+    bottomBar: @Composable () -> Unit,
 ) {
     val key by vm.apiKey.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var mode by rememberSaveable { mutableIntStateOf(0) }
-    var query by rememberSaveable { mutableStateOf(vm.consumeSeed()) }
+    var query by rememberSaveable { mutableStateOf("") }
     var yearText by rememberSaveable { mutableStateOf("") }
     var genreIdState by rememberSaveable { mutableStateOf<Int?>(null) }
     var sortIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -125,7 +138,16 @@ fun SearchScreen(
 
     fun hasMore(r: List<TmdbItem>) = r.size >= 20 || (genre != null && query.isNotBlank() && r.isNotEmpty())
 
-    LaunchedEffect(Unit) { vm.clearDraft() }
+    // Texto que viene del buscador de "Mis películas" ("Buscar en el catálogo").
+    LaunchedEffect(Unit) {
+        vm.clearDraft()
+        val seed = vm.consumeSeed()
+        if (seed.isNotBlank()) {
+            mode = 0
+            person = null
+            query = seed
+        }
+    }
 
     LaunchedEffect(key, mode, query, yearText, genreIdState, sortIdx, tab, person) {
         if (key.isBlank()) return@LaunchedEffect
@@ -184,12 +206,7 @@ fun SearchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Catálogo de películas") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                },
+                title = { Text("Catálogo", fontWeight = FontWeight.Bold) },
                 actions = {
                     if (key.isNotBlank()) {
                         IconButton(onClick = { editKey = !editKey }) {
@@ -199,17 +216,20 @@ fun SearchScreen(
                 },
             )
         },
+        bottomBar = bottomBar,
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.padding(pad).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (key.isBlank() || editKey) {
-                item { KeyCard(key) { vm.saveApiKey(it); editKey = false } }
+                item(span = FULL_WIDTH) { KeyCard(key) { vm.saveApiKey(it); editKey = false } }
             }
             if (key.isNotBlank()) {
-                item {
+                item(span = FULL_WIDTH) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MODES.size) { i ->
                             FilterChip(
@@ -225,7 +245,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                item {
+                item(span = FULL_WIDTH) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it; if (mode != 0) person = null },
@@ -233,7 +253,7 @@ fun SearchScreen(
                         placeholder = {
                             Text(
                                 when (mode) {
-                                    0 -> "Título de la película…"
+                                    0 -> "Buscar película por título…"
                                     1 -> "Nombre del actor o actriz…"
                                     else -> "Nombre del director…"
                                 },
@@ -243,7 +263,7 @@ fun SearchScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item {
+                item(span = FULL_WIDTH) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             OutlinedTextField(
@@ -273,7 +293,7 @@ fun SearchScreen(
                     }
                 }
                 if (mode == 0 && query.isBlank() && !filtersActive) {
-                    item {
+                    item(span = FULL_WIDTH) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(Tmdb.LISTS.size) { i ->
                                 FilterChip(
@@ -285,15 +305,15 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (loading || picking) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (loading || picking) item(span = FULL_WIDTH) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 error?.let { msg ->
-                    item { Text(msg, color = MaterialTheme.colorScheme.error) }
+                    item(span = FULL_WIDTH) { Text(msg, color = MaterialTheme.colorScheme.error) }
                 }
 
                 val chosen = person
                 if (mode != 0 && chosen != null) {
-                    item {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    item(span = FULL_WIDTH) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 (if (mode == 2) "Dirigidas por " else "Películas de ") + chosen.name,
                                 style = MaterialTheme.typography.titleMedium,
@@ -306,32 +326,33 @@ fun SearchScreen(
                 }
                 if (mode != 0 && chosen == null) {
                     if (query.isBlank()) {
-                        item {
+                        item(span = FULL_WIDTH) {
                             Text(
                                 "Escribe el nombre y elige a la persona para ver todas sus películas.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    items(people, key = { "p${it.id}" }) { p -> PersonCard(p) { person = p } }
+                    items(people, key = { "p${it.id}" }, span = { FULL_WIDTH() }) { p ->
+                        PersonCard(p) { person = p }
+                    }
                     if (!loading && error == null && query.isNotBlank() && people.isEmpty()) {
-                        item { Text("No se encontró a \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        item(span = FULL_WIDTH) {
+                            Text("No se encontró a \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 } else {
                     if (!loading && error == null && results.isEmpty()) {
-                        item {
-                            Text(
-                                if (query.isBlank() && !filtersActive && chosen == null) "Sin resultados." else "Sin resultados con esos filtros.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        item(span = FULL_WIDTH) {
+                            Text("Sin resultados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     items(results, key = { it.id }) { movie ->
                         val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
-                        ResultCard(movie, seen) { pick(movie) }
+                        MovieTile(movie, seen) { pick(movie) }
                     }
                     if (canMore && !loading) {
-                        item {
+                        item(span = FULL_WIDTH) {
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
@@ -352,19 +373,53 @@ fun SearchScreen(
                         }
                     }
                 }
-                item {
+                item(span = FULL_WIDTH) {
                     OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
                         Text("No la encuentro: agregar manualmente")
                     }
                 }
             }
-            item {
+            item(span = FULL_WIDTH) {
                 Text(
                     "Datos de películas proporcionados por TMDB. Esta app usa la API de TMDB pero no está avalada ni certificada por TMDB.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MovieTile(item: TmdbItem, seen: Boolean, onClick: () -> Unit) {
+    Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box {
+            Poster(
+                item.posterPath?.let { "${Tmdb.IMAGE_BASE}w342$it" },
+                Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+            )
+            if (seen) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Ya la viste",
+                    tint = Color(0xFF4CAF50),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .background(Color.White, CircleShape),
+                )
+            }
+        }
+        Text(
+            item.title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        item.year?.let {
+            Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -409,46 +464,13 @@ private fun PersonCard(person: TmdbPerson, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ResultCard(item: TmdbItem, seen: Boolean, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Poster(
-                item.posterPath?.let { "${Tmdb.IMAGE_BASE}w154$it" },
-                Modifier.width(56.dp).height(84.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    listOfNotNull(item.title, item.year?.let { "($it)" }).joinToString(" "),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.overview.isNotBlank()) {
-                    Text(
-                        item.overview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (seen) {
-                    Text("Ya registrada", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun KeyCard(current: String, onSave: (String) -> Unit) {
     var value by remember { mutableStateOf(current) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("Conectar con TMDB")
             Text(
-                "Para que MoviStat tenga siempre las películas actualizadas necesita una clave gratuita de TMDB:\n" +
+                "Para ver el catálogo de películas siempre actualizado necesitas una clave gratuita de TMDB:\n" +
                     "1. Crea una cuenta en themoviedb.org.\n" +
                     "2. Ve a Ajustes → API y solicita una clave (uso personal).\n" +
                     "3. Pega aquí la \"API Key\" o el \"Token de acceso de lectura\".",

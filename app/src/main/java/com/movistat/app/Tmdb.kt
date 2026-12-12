@@ -40,8 +40,9 @@ object Tmdb {
     /** Identificador de TMDB -> etiqueta. */
     val LISTS = listOf(
         "now_playing" to "En cartelera",
-        "upcoming" to "Próximos estrenos",
         "popular" to "Populares",
+        "upcoming" to "Próximos estrenos",
+        "top_rated" to "Mejor calificadas",
     )
 
     /** Géneros de TMDB (los identificadores son fijos). */

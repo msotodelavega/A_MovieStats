@@ -78,10 +78,10 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("MoviStat", fontWeight = FontWeight.Bold) }) },
+        topBar = { TopAppBar(title = { Text("Mis películas", fontWeight = FontWeight.Bold) }) },
         bottomBar = bottomBar,
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Agregar película") }
+            FloatingActionButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Ir al catálogo") }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -112,7 +112,7 @@ fun HomeScreen(
                 ) {
                     Text(
                         if (entries.orEmpty().isEmpty()) {
-                            "Aún no has registrado películas.\nToca + para buscar en el catálogo y agregar la primera."
+                            "Aún no has marcado películas como vistas.\nVe al Catálogo, elige una y agrégala."
                         } else {
                             "No tienes ninguna película vista que coincida con \"$query\"."
                         },
