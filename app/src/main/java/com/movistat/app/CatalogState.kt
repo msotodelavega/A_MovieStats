@@ -31,7 +31,7 @@ class CatalogState {
 
     val grid = LazyGridState()
 
-    fun setMode(i: Int) {
+    fun changeMode(i: Int) {
         mode = i
         person = null
         people = emptyList()

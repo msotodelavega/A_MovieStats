@@ -149,7 +149,7 @@ fun CatalogScreen(
         vm.clearDraft()
         val seed = vm.consumeSeed()
         if (seed.isNotBlank()) {
-            s.setMode(0)
+            s.changeMode(0)
             s.query = seed
         }
     }
@@ -299,7 +299,7 @@ fun CatalogScreen(
                             }
                         } else {
                             if (s.mode != 0) {
-                                item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.setMode(0) } }
+                                item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.changeMode(0) } }
                             }
                             if (year != null) item { ClosableChip("Año $year") { s.yearText = "" } }
                             if (genre != null) {
@@ -429,7 +429,7 @@ private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
             SectionTitle("Buscar por")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MODES.forEachIndexed { i, m ->
-                    FilterChip(selected = s.mode == i, onClick = { s.setMode(i) }, label = { Text(m) })
+                    FilterChip(selected = s.mode == i, onClick = { s.changeMode(i) }, label = { Text(m) })
                 }
             }
 
