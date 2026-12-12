@@ -16,7 +16,7 @@ class CatalogState {
     var yearText by mutableStateOf("")
     var genreId by mutableStateOf<Int?>(null)
     var sortIdx by mutableIntStateOf(0)
-    var tab by mutableIntStateOf(0)
+    var tab by mutableIntStateOf(1) // 0 = Todas, 1 = En cartelera
 
     var people by mutableStateOf<List<TmdbPerson>>(emptyList())
     var person by mutableStateOf<TmdbPerson?>(null)

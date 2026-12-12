@@ -139,7 +139,14 @@ fun CatalogScreen(
         s.query.isNotBlank() ->
             Tmdb.search(key, s.query.trim(), year, p).filter { genre == null || it.genreIds.contains(genre) }
         filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p)
-        else -> Tmdb.list(key, Tmdb.LISTS[s.tab].first, p)
+        else -> {
+            val kind = Tmdb.LISTS[s.tab].first
+            if (kind == "all") {
+                Tmdb.discover(key, null, null, SORTS[s.sortIdx].first, p)
+            } else {
+                Tmdb.list(key, kind, p)
+            }
+        }
     }
 
     fun hasMore(r: List<TmdbItem>) = r.size >= 20 || (genre != null && s.query.isNotBlank() && r.isNotEmpty())
@@ -290,12 +297,23 @@ fun CatalogScreen(
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (browsing) {
-                            items(Tmdb.LISTS.size) { i ->
-                                FilterChip(
-                                    selected = s.tab == i,
-                                    onClick = { s.tab = i },
-                                    label = { Text(Tmdb.LISTS[i].second) },
-                                )
+                            Tmdb.LISTS.forEachIndexed { i, list ->
+                                item {
+                                    FilterChip(
+                                        selected = s.tab == i,
+                                        onClick = { s.tab = i },
+                                        label = { Text(list.second) },
+                                    )
+                                }
+                                // Con "Todas las películas" se elige el orden junto a la pestaña.
+                                if (i == 0 && s.tab == 0) {
+                                    item {
+                                        DropdownChip(
+                                            label = SORTS[s.sortIdx].second,
+                                            options = SORTS.map { it.second },
+                                        ) { s.sortIdx = it }
+                                    }
+                                }
                             }
                         } else {
                             if (s.mode != 0) {
