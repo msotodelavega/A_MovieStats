@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -80,6 +81,7 @@ import com.movistat.app.TmdbItem
 import com.movistat.app.TmdbPerson
 import com.movistat.app.Viewing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -146,6 +148,10 @@ fun CatalogScreen(
     class Fetched(val items: List<TmdbItem>, val page: Int, val more: Boolean)
 
     suspend fun fetchMovies(p: Int): Fetched {
+        // Se leen los filtros actuales del estado (no los capturados al componer).
+        val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
+        val genre = s.genreId
+        val filtersActive = year != null || genre != null
         if (s.query.isNotBlank()) {
             // La búsqueda de TMDB no filtra por género: se filtra aquí y se piden
             // más páginas hasta reunir resultados suficientes.
@@ -188,6 +194,7 @@ fun CatalogScreen(
         val sig = listOf(key, s.mode, s.query, s.yearText, s.genreId, s.sortIdx, s.tab, s.person?.id)
         if (sig == s.loadedSig) return@LaunchedEffect
         if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
+        s.generation++ // invalida cualquier "cargar más" en curso de la búsqueda anterior
         s.loading = true
         s.error = null
         s.page = 1
@@ -224,28 +231,38 @@ fun CatalogScreen(
     }
 
     // Carga automática de la siguiente página al acercarse al final.
+    // Se usa snapshotFlow: si "loading" fuera clave de un LaunchedEffect, al ponerlo en true
+    // el efecto se reiniciaba y cancelaba su propia petición, y nunca cargaba más.
     val nearEnd by remember {
         derivedStateOf {
             val info = s.grid.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 6
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 9
         }
     }
-    LaunchedEffect(nearEnd, s.canMore, s.loading, key) {
-        if (key.isNotBlank() && nearEnd && s.canMore && !s.loading) {
-            s.loading = true
-            try {
-                val more = fetchMovies(s.page + 1)
-                s.page = more.page
-                s.results = (s.results + more.items).distinctBy { it.id }
-                s.canMore = more.more
-            } catch (e: TmdbException) {
-                s.error = e.message
-                s.canMore = false
-            } finally {
-                s.loading = false
+    LaunchedEffect(key) {
+        if (key.isBlank()) return@LaunchedEffect
+        snapshotFlow { nearEnd && s.canMore && !s.loading && s.mode == 0 }
+            .filter { it }
+            .collect {
+                val gen = s.generation
+                s.loading = true
+                try {
+                    val more = fetchMovies(s.page + 1)
+                    if (gen == s.generation) {
+                        s.page = more.page
+                        s.results = (s.results + more.items).distinctBy { it.id }
+                        s.canMore = more.more
+                    }
+                } catch (e: TmdbException) {
+                    if (gen == s.generation) {
+                        s.error = e.message
+                        s.canMore = false
+                    }
+                } finally {
+                    if (gen == s.generation) s.loading = false
+                }
             }
-        }
     }
 
     fun pick(item: TmdbItem) {

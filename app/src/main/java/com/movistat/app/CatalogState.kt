@@ -29,6 +29,9 @@ class CatalogState {
     /** Firma de la última carga completada: evita volver a llamar a TMDB al regresar a la pestaña. */
     var loadedSig: List<Any?>? = null
 
+    /** Aumenta con cada carga nueva; descarta resultados de "cargar más" de una búsqueda anterior. */
+    var generation = 0
+
     val grid = LazyGridState()
 
     fun changeMode(i: Int) {
