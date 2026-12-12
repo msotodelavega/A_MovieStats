@@ -6,15 +6,15 @@
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:scaleX="0.9"
-        android:scaleY="0.9">
-        <!-- M -->
+        android:scaleX="0.95"
+        android:scaleY="0.95">
+        <!-- M acostada (épsilon / sigma) -->
         <path
             android:fillColor="#FFC107"
-            android:pathData="M28,76L28,32L40,32L54,42L68,32L80,32L80,76L70,76L70,40L54,56L38,40L38,76Z" />
-        <!-- Triángulo de play dentro de la M -->
+            android:pathData="M78,80L30,80L30,68L54,54L30,40L30,28L78,28L78,38L40.6,38L68,54L40.6,70L78,70Z" />
+        <!-- Triángulo de play en el hueco de la M -->
         <path
             android:fillColor="#E53935"
-            android:pathData="M46,58L46,75L63,66.5Z" />
+            android:pathData="M30,68L30,40L54,54Z" />
     </group>
 </vector>
