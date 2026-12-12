@@ -13,8 +13,10 @@ android {
         applicationId = "com.movistat.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // En CI se pasa -PbuildNumber=<n° de ejecución>: cada versión sube y se instala encima.
+        val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
     }
 
     // Llave de depuración fija: así cada APK nuevo se instala encima del anterior.
