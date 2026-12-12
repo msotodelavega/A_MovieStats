@@ -1,7 +1,9 @@
 package com.movistat.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,17 +51,23 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.movistat.app.MEDIUMS
 import com.movistat.app.formatDay
+import com.movistat.app.ratingText
 import com.movistat.app.splitTags
 import java.io.File
-
-private val Gold = Color(0xFFFFC107)
+import kotlin.math.roundToInt
 
 private object LeftHalfShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
@@ -62,8 +75,8 @@ private object LeftHalfShape : Shape {
 }
 
 /**
- * Calificación en estrellas con media estrella de precisión.
- * [value] va de 0 a 10. Si [onChange] no es null se puede tocar; tocar el mismo valor lo borra.
+ * Estrellas con precisión de media estrella. [value] va de 0 a 10.
+ * Con [onChange] se puede tocar o deslizar el dedo; también se maneja con TalkBack.
  */
 @Composable
 fun RatingBar(
@@ -72,32 +85,74 @@ fun RatingBar(
     starSize: Dp = 28.dp,
     onChange: ((Int) -> Unit)? = null,
 ) {
-    val empty = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-    val tap = if (onChange != null) {
-        Modifier.pointerInput(onChange, value) {
-            detectTapGestures { offset ->
-                val v = ((offset.x / size.width) * 10f).toInt() + 1
-                val nv = v.coerceIn(1, 10)
-                onChange(if (nv == value) 0 else nv)
+    val gold = if (isSystemInDarkTheme()) Color(0xFFFFC107) else Color(0xFFC78500)
+    val empty = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+
+    fun valueAt(x: Float, width: Int): Int = (((x / width) * 10f).toInt() + 1).coerceIn(1, 10)
+
+    val gestures = if (onChange != null) {
+        Modifier
+            .pointerInput(onChange) {
+                detectTapGestures { o -> onChange(valueAt(o.x, size.width)) }
             }
-        }
+            .pointerInput(onChange) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    onChange(valueAt(change.position.x, size.width))
+                }
+            }
     } else {
         Modifier
     }
-    Row(modifier.then(tap)) {
+    val description = if (value == 0) "Sin calificar" else "Calificación ${ratingText(value)} de 5"
+    val semantic = Modifier.semantics {
+        contentDescription = description
+        if (onChange != null) {
+            progressBarRangeInfo = ProgressBarRangeInfo(value / 2f, 0f..5f, 9)
+            setProgress { target ->
+                onChange((target * 2f).roundToInt().coerceIn(0, 10))
+                true
+            }
+        }
+    }
+
+    Row(modifier.then(semantic).then(gestures)) {
         for (i in 0 until 5) {
             Box(Modifier.size(starSize)) {
                 Icon(Icons.Filled.Star, contentDescription = null, tint = empty, modifier = Modifier.fillMaxSize())
                 val fill = (value - i * 2).coerceIn(0, 2)
                 if (fill > 0) {
-                    val clip = if (fill == 1) Modifier.clip(LeftHalfShape) else Modifier
+                    val halfClip = if (fill == 1) Modifier.clip(LeftHalfShape) else Modifier
                     Icon(
                         Icons.Filled.Star,
                         contentDescription = null,
-                        tint = Gold,
-                        modifier = Modifier.fillMaxSize().then(clip),
+                        tint = gold,
+                        modifier = Modifier.fillMaxSize().then(halfClip),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Calificación con valor en vivo y botón explícito para quitarla. */
+@Composable
+fun RatingInput(
+    value: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    starSize: Dp = 44.dp,
+) {
+    Column(modifier) {
+        RatingBar(value, starSize = starSize, onChange = onChange)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (value > 0) "${ratingText(value)} / 5" else "Toca o desliza para calificar",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (value > 0) {
+                TextButton(onClick = { onChange(0) }) { Text("Quitar calificación") }
             }
         }
     }
@@ -218,6 +273,33 @@ fun DateField(
             dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
         ) {
             DatePicker(state = state)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MediumChips(selected: String, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MEDIUMS.forEach { m ->
+            FilterChip(selected = selected == m, onClick = { onSelect(m) }, label = { Text(m) })
+        }
+    }
+}
+
+@Composable
+fun DropdownChip(label: String, options: List<String>, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(
+            onClick = { open = true },
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onSelect(i) })
+            }
         }
     }
 }

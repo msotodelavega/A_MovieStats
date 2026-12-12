@@ -10,22 +10,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -44,12 +44,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.movistat.app.MEDIUMS
 import com.movistat.app.MovieEntry
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.formatDay
 import com.movistat.app.ratingText
+import com.movistat.app.yearOf
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val SORTS = listOf("Recientes", "Mejor calificadas", "Título", "Año")
+private val MONTH_FORMAT = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("es"))
+
+private sealed interface FeedRow {
+    data class Header(val text: String) : FeedRow
+    data class Item(val entry: MovieEntry) : FeedRow
+}
+
+private fun monthLabel(epochDay: Long): String =
+    if (epochDay == 0L) {
+        "Sin fecha"
+    } else {
+        LocalDate.ofEpochDay(epochDay).format(MONTH_FORMAT).replaceFirstChar { it.uppercase() }
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,11 +81,19 @@ fun HomeScreen(
     val entries by vm.entries.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableIntStateOf(0) }
+    var onlyFav by rememberSaveable { mutableStateOf(false) }
+    var onlyThisYear by rememberSaveable { mutableStateOf(false) }
+    var medium by rememberSaveable { mutableIntStateOf(0) }
 
-    val list = remember(entries, query, sort) {
+    val rows = remember(entries, query, sort, onlyFav, onlyThisYear, medium) {
         val q = query.trim()
-        val filtered = entries.orEmpty().filter { q.isEmpty() || it.searchText.contains(q, ignoreCase = true) }
-        when (sort) {
+        val thisYear = LocalDate.now().year
+        val filtered = entries.orEmpty()
+            .filter { q.isEmpty() || it.searchText.contains(q, ignoreCase = true) }
+            .filter { !onlyFav || it.movie.favorite }
+            .filter { !onlyThisYear || it.viewings.any { v -> yearOf(v.dateEpochDay) == thisYear } }
+            .filter { medium == 0 || it.viewings.any { v -> v.medium == MEDIUMS[medium - 1] } }
+        val sorted = when (sort) {
             0 -> filtered.sortedByDescending { it.lastDay }
             1 -> filtered.sortedWith(
                 compareByDescending<MovieEntry> { it.movie.rating }.thenByDescending { it.lastDay },
@@ -75,13 +101,33 @@ fun HomeScreen(
             2 -> filtered.sortedBy { it.movie.title.lowercase() }
             else -> filtered.sortedByDescending { it.movie.year ?: 0 }
         }
+        if (sort != 0) {
+            sorted.map { FeedRow.Item(it) }
+        } else {
+            val out = mutableListOf<FeedRow>()
+            var last = ""
+            sorted.forEach { e ->
+                val label = monthLabel(e.lastDay)
+                if (label != last) {
+                    out += FeedRow.Header(label)
+                    last = label
+                }
+                out += FeedRow.Item(e)
+            }
+            out
+        }
     }
+    val count = rows.count { it is FeedRow.Item }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Mis películas", fontWeight = FontWeight.Bold) }) },
         bottomBar = bottomBar,
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Ir al catálogo") }
+            ExtendedFloatingActionButton(
+                onClick = onAdd,
+                icon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                text = { Text("Buscar película") },
+            )
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -101,11 +147,26 @@ fun HomeScreen(
                     FilterChip(selected = sort == i, onClick = { sort = i }, label = { Text(SORTS[i]) })
                 }
             }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item { FilterChip(selected = onlyFav, onClick = { onlyFav = !onlyFav }, label = { Text("Favoritas") }) }
+                item {
+                    FilterChip(selected = onlyThisYear, onClick = { onlyThisYear = !onlyThisYear }, label = { Text("Este año") })
+                }
+                item {
+                    DropdownChip(
+                        label = if (medium == 0) "Medio: todos" else "Medio: ${MEDIUMS[medium - 1]}",
+                        options = listOf("Todos") + MEDIUMS,
+                    ) { medium = it }
+                }
+            }
             when {
                 entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                list.isEmpty() -> Column(
+                count == 0 -> Column(
                     Modifier.fillMaxSize().padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -114,7 +175,7 @@ fun HomeScreen(
                         if (entries.orEmpty().isEmpty()) {
                             "Aún no has marcado películas como vistas.\nVe al Catálogo, elige una y agrégala."
                         } else {
-                            "No tienes ninguna película vista que coincida con \"$query\"."
+                            "Ninguna de tus películas coincide con la búsqueda o los filtros."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -123,14 +184,37 @@ fun HomeScreen(
                         Button(onClick = { onSearchCatalog(query.trim()) }, modifier = Modifier.padding(top = 16.dp)) {
                             Text("Buscar \"${query.trim()}\" en el catálogo")
                         }
+                    } else if (entries.orEmpty().isEmpty()) {
+                        Button(onClick = onAdd, modifier = Modifier.padding(top = 16.dp)) { Text("Ir al catálogo") }
                     }
                 }
                 else -> LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(list, key = { it.movie.id }) { entry ->
-                        MovieCard(entry, onClick = { onOpen(entry.movie.id) })
+                    items(
+                        rows,
+                        key = {
+                            when (it) {
+                                is FeedRow.Header -> "h${it.text}"
+                                is FeedRow.Item -> "m${it.entry.movie.id}"
+                            }
+                        },
+                    ) { row ->
+                        when (row) {
+                            is FeedRow.Header -> Text(
+                                row.text,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            is FeedRow.Item -> MovieCard(
+                                entry = row.entry,
+                                onClick = { onOpen(row.entry.movie.id) },
+                                onToggleFavorite = { vm.updateMovie(row.entry.movie.copy(favorite = !row.entry.movie.favorite)) },
+                            )
+                        }
                     }
                 }
             }
@@ -139,7 +223,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MovieCard(entry: MovieEntry, onClick: () -> Unit) {
+private fun MovieCard(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: () -> Unit) {
     val m = entry.movie
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -178,12 +262,11 @@ private fun MovieCard(entry: MovieEntry, onClick: () -> Unit) {
                     )
                 }
             }
-            if (m.favorite) {
+            IconButton(onClick = onToggleFavorite) {
                 Icon(
-                    Icons.Filled.Favorite,
-                    contentDescription = "Favorita",
+                    if (m.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
                     tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(20.dp),
                 )
             }
         }

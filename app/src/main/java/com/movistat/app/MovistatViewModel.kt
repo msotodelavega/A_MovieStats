@@ -21,6 +21,8 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = (app as MovistatApp).db.dao()
     private val prefs = app.getSharedPreferences("movistat", Context.MODE_PRIVATE)
 
+    val catalog = CatalogState()
+
     private val _apiKey = MutableStateFlow(prefs.getString("tmdb_key", "").orEmpty())
 
     /** Clave de TMDB guardada en el teléfono (vacía si aún no se ha configurado). */
@@ -98,11 +100,24 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.updateMovie(movie) }
     }
 
+    // El archivo del póster no se borra para poder deshacer la eliminación.
     fun deleteMovie(movie: Movie) {
+        viewModelScope.launch { dao.deleteMovie(movie) }
+    }
+
+    fun deleteMovieById(id: Long) {
+        entries.value?.firstOrNull { it.movie.id == id }?.movie?.let { deleteMovie(it) }
+    }
+
+    fun restoreMovie(entry: MovieEntry) {
         viewModelScope.launch {
-            dao.deleteMovie(movie)
-            movie.posterPath?.let { withContext(Dispatchers.IO) { File(it).delete() } }
+            dao.insertMovie(entry.movie)
+            entry.viewings.forEach { dao.insertViewing(it) }
         }
+    }
+
+    fun restoreViewing(viewing: Viewing) {
+        viewModelScope.launch { dao.insertViewing(viewing) }
     }
 
     fun saveViewing(viewing: Viewing) {

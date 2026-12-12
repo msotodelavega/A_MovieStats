@@ -1,10 +1,14 @@
 package com.movistat.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,24 +25,28 @@ import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -47,26 +55,30 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.movistat.app.CatalogState
+import com.movistat.app.Movie
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.Tmdb
 import com.movistat.app.TmdbException
 import com.movistat.app.TmdbItem
 import com.movistat.app.TmdbPerson
+import com.movistat.app.Viewing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -76,9 +88,11 @@ private val SORTS = listOf(
     "vote_average.desc" to "Mejor calificadas",
     "primary_release_date.desc" to "Más recientes",
 )
-private val MODES = listOf("Películas", "Actor / actriz", "Director")
+private val MODES = listOf("Película", "Actor / actriz", "Director")
 
 private val FULL_WIDTH: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+
+private const val TMDB_API_URL = "https://www.themoviedb.org/settings/api"
 
 /** Orden local para las filmografías (TMDB las devuelve sin ordenar). */
 private fun sortLocal(items: List<TmdbItem>, idx: Int): List<TmdbItem> = when (idx) {
@@ -91,9 +105,9 @@ private fun sortLocal(items: List<TmdbItem>, idx: Int): List<TmdbItem> = when (i
 }
 
 /**
- * Catálogo de películas (TMDB, siempre al día): cartelera, populares, estrenos y mejor
- * calificadas en cuadrícula de pósters; búsqueda por título, actor o director; filtros por
- * año y género. Al tocar una película se agrega a "Mis películas".
+ * Catálogo (TMDB, siempre al día): cartelera, populares, estrenos y mejor calificadas en
+ * cuadrícula de pósters; búsqueda por título, actor o director; filtros por año y género.
+ * Al tocar una película se abre el registro rápido ("Marcar como vista").
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,83 +118,105 @@ fun CatalogScreen(
     onOpenExisting: (Long) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
+    val s = vm.catalog
     val key by vm.apiKey.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val feedback = LocalFeedback.current
     val scope = rememberCoroutineScope()
 
-    var mode by rememberSaveable { mutableIntStateOf(0) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var yearText by rememberSaveable { mutableStateOf("") }
-    var genreIdState by rememberSaveable { mutableStateOf<Int?>(null) }
-    var sortIdx by rememberSaveable { mutableIntStateOf(0) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var editKey by remember { mutableStateOf(false) }
-
-    var people by remember { mutableStateOf<List<TmdbPerson>>(emptyList()) }
-    var person by remember { mutableStateOf<TmdbPerson?>(null) }
-    var results by remember { mutableStateOf<List<TmdbItem>>(emptyList()) }
-    var page by remember { mutableIntStateOf(1) }
-    var canMore by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var showKeyDialog by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var sheetMovie by remember { mutableStateOf<Movie?>(null) }
 
-    val year = yearText.takeIf { it.length == 4 }?.toIntOrNull()
-    val genre = genreIdState
+    val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
+    val genre = s.genreId
     val filtersActive = year != null || genre != null
+    val activeCount = listOf(year != null, genre != null, s.mode != 0).count { it }
+    val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
 
     suspend fun fetchMovies(p: Int): List<TmdbItem> = when {
-        query.isNotBlank() ->
-            Tmdb.search(key, query.trim(), year, p).filter { genre == null || it.genreIds.contains(genre) }
-        filtersActive -> Tmdb.discover(key, year, genre, SORTS[sortIdx].first, p)
-        else -> Tmdb.list(key, Tmdb.LISTS[tab].first, p)
+        s.query.isNotBlank() ->
+            Tmdb.search(key, s.query.trim(), year, p).filter { genre == null || it.genreIds.contains(genre) }
+        filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p)
+        else -> Tmdb.list(key, Tmdb.LISTS[s.tab].first, p)
     }
 
-    fun hasMore(r: List<TmdbItem>) = r.size >= 20 || (genre != null && query.isNotBlank() && r.isNotEmpty())
+    fun hasMore(r: List<TmdbItem>) = r.size >= 20 || (genre != null && s.query.isNotBlank() && r.isNotEmpty())
 
     // Texto que viene del buscador de "Mis películas" ("Buscar en el catálogo").
     LaunchedEffect(Unit) {
         vm.clearDraft()
         val seed = vm.consumeSeed()
         if (seed.isNotBlank()) {
-            mode = 0
-            person = null
-            query = seed
+            s.setMode(0)
+            s.query = seed
         }
     }
 
-    LaunchedEffect(key, mode, query, yearText, genreIdState, sortIdx, tab, person) {
+    // Carga de la primera página cuando cambia la búsqueda o los filtros.
+    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genreId, s.sortIdx, s.tab, s.person) {
         if (key.isBlank()) return@LaunchedEffect
-        if (query.isNotBlank() || yearText.isNotEmpty()) delay(400)
-        loading = true
-        error = null
-        page = 1
+        val sig = listOf(key, s.mode, s.query, s.yearText, s.genreId, s.sortIdx, s.tab, s.person?.id)
+        if (sig == s.loadedSig) return@LaunchedEffect
+        if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
+        s.loading = true
+        s.error = null
+        s.page = 1
         try {
-            if (mode == 0) {
+            if (s.mode == 0) {
                 val r = fetchMovies(1)
-                results = r
-                canMore = hasMore(r)
+                s.results = r
+                s.canMore = hasMore(r)
             } else {
-                canMore = false
-                val p = person
+                s.canMore = false
+                val p = s.person
                 if (p == null) {
-                    results = emptyList()
-                    people = if (query.isBlank()) emptyList() else Tmdb.searchPeople(key, query.trim())
+                    s.results = emptyList()
+                    s.people = if (s.query.isBlank()) emptyList() else Tmdb.searchPeople(key, s.query.trim())
                 } else {
-                    people = emptyList()
-                    results = sortLocal(
-                        Tmdb.personMovies(key, p.id, mode == 2)
+                    s.people = emptyList()
+                    s.results = sortLocal(
+                        Tmdb.personMovies(key, p.id, s.mode == 2)
                             .filter { (year == null || it.year == year) && (genre == null || it.genreIds.contains(genre)) },
-                        sortIdx,
+                        s.sortIdx,
                     )
                 }
             }
+            s.loadedSig = sig
+            s.grid.scrollToItem(0)
         } catch (e: TmdbException) {
-            results = emptyList()
-            people = emptyList()
-            error = e.message
+            s.results = emptyList()
+            s.people = emptyList()
+            s.error = e.message
+        } finally {
+            s.loading = false
         }
-        loading = false
+    }
+
+    // Carga automática de la siguiente página al acercarse al final.
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = s.grid.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 6
+        }
+    }
+    LaunchedEffect(nearEnd, s.canMore, s.loading, key) {
+        if (key.isNotBlank() && nearEnd && s.canMore && !s.loading) {
+            s.loading = true
+            try {
+                val more = fetchMovies(s.page + 1)
+                s.page += 1
+                s.results = (s.results + more).distinctBy { it.id }
+                s.canMore = hasMore(more)
+            } catch (e: TmdbException) {
+                s.error = e.message
+                s.canMore = false
+            } finally {
+                s.loading = false
+            }
+        }
     }
 
     fun pick(item: TmdbItem) {
@@ -192,12 +228,11 @@ fun CatalogScreen(
         }
         scope.launch {
             picking = true
-            error = null
             try {
                 vm.buildDraft(item.id)
-                onPicked()
+                sheetMovie = vm.draft.value
             } catch (e: TmdbException) {
-                error = e.message
+                feedback.show(e.message ?: "No se pudo cargar la película.")
             }
             picking = false
         }
@@ -208,51 +243,42 @@ fun CatalogScreen(
             TopAppBar(
                 title = { Text("Catálogo", fontWeight = FontWeight.Bold) },
                 actions = {
-                    if (key.isNotBlank()) {
-                        IconButton(onClick = { editKey = !editKey }) {
-                            Icon(Icons.Filled.Settings, contentDescription = "Clave de TMDB")
-                        }
+                    IconButton(onClick = { showKeyDialog = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Clave de TMDB")
                     }
                 },
             )
         },
         bottomBar = bottomBar,
     ) { pad ->
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (key.isBlank() || editKey) {
-                item(span = FULL_WIDTH) { KeyCard(key) { vm.saveApiKey(it); editKey = false } }
-            }
-            if (key.isNotBlank()) {
-                item(span = FULL_WIDTH) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(MODES.size) { i ->
-                            FilterChip(
-                                selected = mode == i,
-                                onClick = {
-                                    mode = i
-                                    person = null
-                                    people = emptyList()
-                                    results = emptyList()
-                                },
-                                label = { Text(MODES[i]) },
-                            )
-                        }
-                    }
+        if (key.isBlank()) {
+            Column(
+                Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                KeyCard { vm.saveApiKey(it) }
+                OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
+                    Text("Agregar una película manualmente")
                 }
-                item(span = FULL_WIDTH) {
+                Attribution()
+            }
+        } else {
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it; if (mode != 0) person = null },
+                        value = s.query,
+                        onValueChange = { s.query = it; if (s.mode != 0) s.person = null },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            BadgedBox(badge = { if (activeCount > 0) Badge { Text(activeCount.toString()) } }) {
+                                IconButton(onClick = { showFilters = true }) {
+                                    Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                                }
+                            }
+                        },
                         placeholder = {
                             Text(
-                                when (mode) {
+                                when (s.mode) {
                                     0 -> "Buscar película por título…"
                                     1 -> "Nombre del actor o actriz…"
                                     else -> "Nombre del director…"
@@ -262,129 +288,185 @@ fun CatalogScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-                item(span = FULL_WIDTH) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            OutlinedTextField(
-                                value = yearText,
-                                onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
-                                label = { Text("Año") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.width(100.dp),
-                            )
-                        }
-                        item {
-                            val genreNames = listOf("Todos los géneros") + Tmdb.GENRES.map { it.name }
-                            DropdownChip(
-                                label = genre?.let { g -> Tmdb.GENRES.firstOrNull { it.id == g }?.name } ?: "Género",
-                                options = genreNames,
-                            ) { i -> genreIdState = if (i == 0) null else Tmdb.GENRES[i - 1].id }
-                        }
-                        if (mode != 0 || (query.isBlank() && filtersActive)) {
-                            item {
-                                DropdownChip(
-                                    label = SORTS[sortIdx].second,
-                                    options = SORTS.map { it.second },
-                                ) { sortIdx = it }
-                            }
-                        }
-                    }
-                }
-                if (mode == 0 && query.isBlank() && !filtersActive) {
-                    item(span = FULL_WIDTH) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (browsing) {
                             items(Tmdb.LISTS.size) { i ->
                                 FilterChip(
-                                    selected = tab == i,
-                                    onClick = { tab = i },
+                                    selected = s.tab == i,
+                                    onClick = { s.tab = i },
                                     label = { Text(Tmdb.LISTS[i].second) },
                                 )
                             }
+                        } else {
+                            if (s.mode != 0) {
+                                item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.setMode(0) } }
+                            }
+                            if (year != null) item { ClosableChip("Año $year") { s.yearText = "" } }
+                            if (genre != null) {
+                                item {
+                                    val name = Tmdb.GENRES.firstOrNull { it.id == genre }?.name ?: "Género"
+                                    ClosableChip(name) { s.genreId = null }
+                                }
+                            }
                         }
                     }
-                }
-                if (loading || picking) item(span = FULL_WIDTH) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                error?.let { msg ->
-                    item(span = FULL_WIDTH) { Text(msg, color = MaterialTheme.colorScheme.error) }
                 }
 
-                val chosen = person
-                if (mode != 0 && chosen != null) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    state = s.grid,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (s.loading || picking) item(span = FULL_WIDTH) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    s.error?.let { msg ->
+                        item(span = FULL_WIDTH) { Text(msg, color = MaterialTheme.colorScheme.error) }
+                    }
+
+                    val chosen = s.person
+                    if (s.mode != 0 && chosen != null) {
+                        item(span = FULL_WIDTH) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    (if (s.mode == 2) "Dirigidas por " else "Películas de ") + chosen.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { s.person = null }) { Text("Cambiar") }
+                            }
+                        }
+                    }
+                    if (s.mode != 0 && chosen == null) {
+                        if (s.query.isBlank()) {
+                            item(span = FULL_WIDTH) {
+                                Text(
+                                    "Escribe el nombre y elige a la persona para ver todas sus películas.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        items(s.people, key = { "p${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { p ->
+                            PersonCard(p) { s.person = p }
+                        }
+                        if (!s.loading && s.error == null && s.query.isNotBlank() && s.people.isEmpty()) {
+                            item(span = FULL_WIDTH) {
+                                Text("No se encontró a \"${s.query}\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    } else {
+                        if (!s.loading && s.error == null && s.results.isEmpty()) {
+                            item(span = FULL_WIDTH) {
+                                Text("Sin resultados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        items(s.results, key = { it.id }) { movie ->
+                            val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
+                            MovieTile(movie, seen) { pick(movie) }
+                        }
+                    }
                     item(span = FULL_WIDTH) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                (if (mode == 2) "Dirigidas por " else "Películas de ") + chosen.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { person = null }) { Text("Cambiar") }
+                        OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
+                            Text("No la encuentro: agregar manualmente")
                         }
                     }
-                }
-                if (mode != 0 && chosen == null) {
-                    if (query.isBlank()) {
-                        item(span = FULL_WIDTH) {
-                            Text(
-                                "Escribe el nombre y elige a la persona para ver todas sus películas.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    items(people, key = { "p${it.id}" }, span = { FULL_WIDTH() }) { p ->
-                        PersonCard(p) { person = p }
-                    }
-                    if (!loading && error == null && query.isNotBlank() && people.isEmpty()) {
-                        item(span = FULL_WIDTH) {
-                            Text("No se encontró a \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else {
-                    if (!loading && error == null && results.isEmpty()) {
-                        item(span = FULL_WIDTH) {
-                            Text("Sin resultados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    items(results, key = { it.id }) { movie ->
-                        val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
-                        MovieTile(movie, seen) { pick(movie) }
-                    }
-                    if (canMore && !loading) {
-                        item(span = FULL_WIDTH) {
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        loading = true
-                                        try {
-                                            val more = fetchMovies(page + 1)
-                                            page += 1
-                                            results = (results + more).distinctBy { it.id }
-                                            canMore = hasMore(more)
-                                        } catch (e: TmdbException) {
-                                            error = e.message
-                                        }
-                                        loading = false
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Cargar más") }
-                        }
-                    }
-                }
-                item(span = FULL_WIDTH) {
-                    OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
-                        Text("No la encuentro: agregar manualmente")
-                    }
+                    item(span = FULL_WIDTH) { Attribution() }
                 }
             }
-            item(span = FULL_WIDTH) {
-                Text(
-                    "Datos de películas proporcionados por TMDB. Esta app usa la API de TMDB pero no está avalada ni certificada por TMDB.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        }
+    }
+
+    if (showKeyDialog) {
+        KeyDialog(current = key, onSave = { vm.saveApiKey(it) }, onDismiss = { showKeyDialog = false })
+    }
+    if (showFilters) {
+        FiltersSheet(s) { showFilters = false }
+    }
+    sheetMovie?.let { m ->
+        QuickAddSheet(
+            movie = m,
+            onSave = { rating, date, medium ->
+                vm.saveMovie(m.copy(rating = rating), Viewing(movieId = 0, dateEpochDay = date, medium = medium)) { id ->
+                    feedback.show("«${m.title}» agregada a Mis películas", "Deshacer") { vm.deleteMovieById(id) }
+                }
+                sheetMovie = null
+                vm.clearDraft()
+            },
+            onFull = {
+                sheetMovie = null
+                onPicked()
+            },
+            onDismiss = {
+                sheetMovie = null
+                vm.clearDraft()
+            },
+        )
+    }
+}
+
+@Composable
+private fun ClosableChip(label: String, onClose: () -> Unit) {
+    FilterChip(
+        selected = true,
+        onClick = onClose,
+        label = { Text(label) },
+        trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Quitar filtro $label", modifier = Modifier.size(16.dp)) },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Filtros", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+            SectionTitle("Buscar por")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MODES.forEachIndexed { i, m ->
+                    FilterChip(selected = s.mode == i, onClick = { s.setMode(i) }, label = { Text(m) })
+                }
+            }
+
+            SectionTitle("Año")
+            OutlinedTextField(
+                value = s.yearText,
+                onValueChange = { s.yearText = it.filter(Char::isDigit).take(4) },
+                label = { Text("Año (4 dígitos)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.width(180.dp),
+            )
+
+            SectionTitle("Género")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tmdb.GENRES.forEach { g ->
+                    FilterChip(
+                        selected = s.genreId == g.id,
+                        onClick = { s.genreId = if (s.genreId == g.id) null else g.id },
+                        label = { Text(g.name) },
+                    )
+                }
+            }
+
+            SectionTitle("Orden (al explorar por filtros o por persona)")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SORTS.forEachIndexed { i, o ->
+                    FilterChip(selected = s.sortIdx == i, onClick = { s.sortIdx = i }, label = { Text(o.second) })
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { s.yearText = ""; s.genreId = null; s.sortIdx = 0 },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Limpiar") }
+                Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Listo") }
             }
         }
     }
@@ -402,7 +484,7 @@ private fun MovieTile(item: TmdbItem, seen: Boolean, onClick: () -> Unit) {
                 Icon(
                     Icons.Filled.CheckCircle,
                     contentDescription = "Ya la viste",
-                    tint = Color(0xFF4CAF50),
+                    tint = Color(0xFF2E7D32),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
@@ -420,23 +502,6 @@ private fun MovieTile(item: TmdbItem, seen: Boolean, onClick: () -> Unit) {
         )
         item.year?.let {
             Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun DropdownChip(label: String, options: List<String>, onSelect: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        AssistChip(
-            onClick = { open = true },
-            label = { Text(label) },
-            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEachIndexed { i, o ->
-                DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onSelect(i) })
-            }
         }
     }
 }
@@ -464,18 +529,34 @@ private fun PersonCard(person: TmdbPerson, onClick: () -> Unit) {
 }
 
 @Composable
-private fun KeyCard(current: String, onSave: (String) -> Unit) {
-    var value by remember { mutableStateOf(current) }
+private fun Attribution() {
+    Text(
+        "Datos de películas proporcionados por TMDB. Esta app usa la API de TMDB pero no está avalada ni certificada por TMDB.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Primer uso: guía paso a paso con atajos para abrir TMDB y pegar la clave. */
+@Composable
+private fun KeyCard(onSave: (String) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("Conectar con TMDB")
+            SectionTitle("Conecta el catálogo (una sola vez)")
             Text(
-                "Para ver el catálogo de películas siempre actualizado necesitas una clave gratuita de TMDB:\n" +
-                    "1. Crea una cuenta en themoviedb.org.\n" +
-                    "2. Ve a Ajustes → API y solicita una clave (uso personal).\n" +
-                    "3. Pega aquí la \"API Key\" o el \"Token de acceso de lectura\".",
-                style = MaterialTheme.typography.bodySmall,
+                "Para ver las películas siempre actualizadas necesitas una clave gratuita de TMDB:\n" +
+                    "1. Entra en TMDB y crea una cuenta.\n" +
+                    "2. Solicita una clave de API (uso personal).\n" +
+                    "3. Cópiala y pégala aquí.",
+                style = MaterialTheme.typography.bodyMedium,
             )
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TMDB_API_URL))) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Abrir themoviedb.org") }
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
@@ -483,9 +564,38 @@ private fun KeyCard(current: String, onSave: (String) -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Box(Modifier.fillMaxWidth()) {
-                Button(onClick = { onSave(value) }, enabled = value.isNotBlank()) { Text("Guardar clave") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { clipboard.getText()?.text?.let { value = it.trim() } }) { Text("Pegar") }
+                Button(onClick = { onSave(value.trim()) }, enabled = value.isNotBlank()) { Text("Guardar clave") }
             }
         }
     }
+}
+
+@Composable
+private fun KeyDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var value by remember { mutableStateOf(current) }
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clave de TMDB") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text("API Key o token de lectura") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { clipboard.getText()?.text?.let { value = it.trim() } }) {
+                    Text("Pegar del portapapeles")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(value.trim()); onDismiss() }, enabled = value.isNotBlank()) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }

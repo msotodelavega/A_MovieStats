@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FormScreen(id: Long, vm: MovistatViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
+fun FormScreen(id: Long, vm: MovistatViewModel, onBack: () -> Unit, onSaved: (Long) -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     val existing = entries?.firstOrNull { it.movie.id == id }?.movie
@@ -92,7 +92,7 @@ private fun MovieForm(
     isNew: Boolean,
     vm: MovistatViewModel,
     entries: List<com.movistat.app.MovieEntry>,
-    onDone: () -> Unit,
+    onDone: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -143,7 +143,7 @@ private fun MovieForm(
         } else {
             null
         }
-        vm.saveMovie(movie, viewing) { onDone() }
+        vm.saveMovie(movie, viewing) { onDone(it) }
     }
 
     Column(
@@ -218,7 +218,7 @@ private fun MovieForm(
         TagsField("Actores (separados por coma)", actors, { actors = it }, entries.actorSuggestions())
 
         SectionTitle("Mi calificación")
-        RatingBar(rating, starSize = 40.dp, onChange = { rating = it })
+        RatingInput(rating, onChange = { rating = it })
         OutlinedTextField(
             review, { review = it },
             label = { Text("Reseña / comentarios") },

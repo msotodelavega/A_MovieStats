@@ -1,10 +1,13 @@
 package com.movistat.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Explore
@@ -12,9 +15,16 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -25,8 +35,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.movistat.app.ui.CatalogScreen
 import com.movistat.app.ui.DetailScreen
+import com.movistat.app.ui.Feedback
 import com.movistat.app.ui.FormScreen
 import com.movistat.app.ui.HomeScreen
+import com.movistat.app.ui.LocalFeedback
 import com.movistat.app.ui.MovistatTheme
 import com.movistat.app.ui.StatsScreen
 
@@ -44,57 +56,75 @@ class MainActivity : ComponentActivity() {
 
 private fun NavHostController.goToTab(route: String) {
     navigate(route) {
-        popUpTo("catalog") { inclusive = false }
+        popUpTo("catalog") {
+            inclusive = false
+            saveState = true
+        }
         launchSingleTop = true
+        restoreState = true
     }
 }
 
 @Composable
 private fun AppNav(vm: MovistatViewModel = viewModel()) {
     val nav = rememberNavController()
-    val context = LocalContext.current
+    val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val feedback = remember { Feedback(snackbarHost, scope) }
     val bottom: @Composable () -> Unit = { BottomBar(nav) }
     val idArg = listOf(navArgument("id") { type = NavType.LongType })
 
-    NavHost(nav, startDestination = "catalog") {
-        composable("catalog") {
-            CatalogScreen(
-                vm = vm,
-                onPicked = { nav.navigate("form/0") },
-                onManual = { vm.clearDraft(); nav.navigate("form/0") },
-                onOpenExisting = { id -> nav.navigate("detail/$id") },
-                bottomBar = bottom,
-            )
-        }
-        composable("home") {
-            HomeScreen(
-                vm = vm,
-                onOpen = { nav.navigate("detail/$it") },
-                onAdd = { nav.goToTab("catalog") },
-                onSearchCatalog = { q -> vm.searchSeed = q; nav.goToTab("catalog") },
-                bottomBar = bottom,
-            )
-        }
-        composable("stats") { StatsScreen(vm, bottom) }
-        composable("detail/{id}", arguments = idArg) { e ->
-            DetailScreen(
-                id = e.arguments?.getLong("id") ?: 0L,
-                vm = vm,
-                onBack = { nav.popBackStack() },
-                onEdit = { nav.navigate("form/$it") },
-            )
-        }
-        composable("form/{id}", arguments = idArg) { e ->
-            val id = e.arguments?.getLong("id") ?: 0L
-            FormScreen(
-                id = id,
-                vm = vm,
-                onBack = { nav.popBackStack() },
-                onSaved = {
-                    nav.popBackStack()
-                    vm.clearDraft()
-                    if (id == 0L) Toast.makeText(context, "Agregada a Mis películas", Toast.LENGTH_SHORT).show()
-                },
+    CompositionLocalProvider(LocalFeedback provides feedback) {
+        Box(Modifier.fillMaxSize()) {
+            NavHost(nav, startDestination = "catalog") {
+                composable("catalog") {
+                    CatalogScreen(
+                        vm = vm,
+                        onPicked = { nav.navigate("form/0") },
+                        onManual = { vm.clearDraft(); nav.navigate("form/0") },
+                        onOpenExisting = { id -> nav.navigate("detail/$id") },
+                        bottomBar = bottom,
+                    )
+                }
+                composable("home") {
+                    HomeScreen(
+                        vm = vm,
+                        onOpen = { nav.navigate("detail/$it") },
+                        onAdd = { nav.goToTab("catalog") },
+                        onSearchCatalog = { q -> vm.searchSeed = q; nav.goToTab("catalog") },
+                        bottomBar = bottom,
+                    )
+                }
+                composable("stats") { StatsScreen(vm, bottom) }
+                composable("detail/{id}", arguments = idArg) { e ->
+                    DetailScreen(
+                        id = e.arguments?.getLong("id") ?: 0L,
+                        vm = vm,
+                        onBack = { nav.popBackStack() },
+                        onEdit = { nav.navigate("form/$it") },
+                    )
+                }
+                composable("form/{id}", arguments = idArg) { e ->
+                    val id = e.arguments?.getLong("id") ?: 0L
+                    FormScreen(
+                        id = id,
+                        vm = vm,
+                        onBack = { nav.popBackStack() },
+                        onSaved = { savedId ->
+                            nav.popBackStack()
+                            vm.clearDraft()
+                            if (id == 0L) {
+                                feedback.show("Agregada a Mis películas", "Deshacer") { vm.deleteMovieById(savedId) }
+                            } else {
+                                feedback.show("Cambios guardados")
+                            }
+                        },
+                    )
+                }
+            }
+            SnackbarHost(
+                snackbarHost,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp),
             )
         }
     }

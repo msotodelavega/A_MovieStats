@@ -1,6 +1,5 @@
 package com.movistat.app.ui
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -29,9 +28,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,31 +40,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.RankItem
+import com.movistat.app.Stats
 import com.movistat.app.computeStats
+import com.movistat.app.ratingText
 import com.movistat.app.yearOf
 
 private data class BarItem(val label: String, val value: Double, val valueText: String, val sub: String? = null)
 
 private fun f1(x: Double) = String.format(java.util.Locale.getDefault(), "%.1f", x)
 
+private fun countItem(r: RankItem) = BarItem(
+    label = r.name,
+    value = r.count.toDouble(),
+    valueText = r.count.toString(),
+    sub = r.avgRating?.let { "Calificación media ${f1(it)} ★" },
+)
+
+private fun bestRated(items: List<RankItem>): List<BarItem> =
+    items.mapNotNull { r -> r.avgRating?.let { avg -> r to avg } }
+        .sortedWith(compareByDescending<Pair<RankItem, Double>> { it.second }.thenByDescending { it.first.count })
+        .map { (r, avg) -> BarItem(r.name, avg, "${f1(avg)} ★", "${r.count} vistas") }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
-    val context = LocalContext.current
+    val feedback = LocalFeedback.current
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             vm.exportCsv(uri) { ok ->
-                Toast.makeText(context, if (ok) "Exportado correctamente" else "No se pudo exportar", Toast.LENGTH_SHORT).show()
+                feedback.show(if (ok) "Exportado correctamente" else "No se pudo exportar")
             }
         }
     }
@@ -74,7 +91,7 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                 title = { Text("Estadísticas", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = { exporter.launch("movistat.csv") }) {
-                        Icon(Icons.Filled.Share, contentDescription = "Exportar CSV")
+                        Icon(Icons.Filled.Share, contentDescription = "Exportar a CSV")
                     }
                 },
             )
@@ -107,12 +124,13 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             if (stats.viewings == 0) {
                 item {
                     Text(
-                        "Todavía no hay datos para mostrar. Registra películas y sus visualizaciones.",
+                        "Todavía no hay datos para mostrar. Marca películas como vistas desde el Catálogo.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 return@LazyColumn
             }
+            item { Highlights(stats, year) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,48 +147,60 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                 BarSection(
                     if (year == null) "Visualizaciones por año" else "Visualizaciones por mes ($year)",
                     stats.timeline.map { (label, count) -> BarItem(label, count.toDouble(), count.toString()) },
+                    initialCount = 12,
                 )
             }
-            item { BarSection("Géneros más vistos", stats.genres.take(8).map(::countItem)) }
+            item { HistogramCard(stats.ratingBuckets) }
             item {
-BarSection("Géneros que más me gustan", bestRated(stats.genres))
+                ToggleBarSection(
+                    "Géneros",
+                    "Más vistos" to stats.genres.map(::countItem),
+                    "Mejor calificados" to bestRated(stats.genres),
+                )
             }
-            item { BarSection("Directores más vistos", stats.directors.take(8).map(::countItem)) }
             item {
-BarSection("Directores mejor calificados", bestRated(stats.directors))
+                ToggleBarSection(
+                    "Directores",
+                    "Más vistos" to stats.directors.map(::countItem),
+                    "Mejor calificados" to bestRated(stats.directors),
+                )
             }
-            item { BarSection("Actores más vistos", stats.actors.take(10).map(::countItem)) }
-            item { BarSection("Lugares", stats.places.take(8).map(::countItem)) }
+            item { BarSection("Actores más vistos", stats.actors.map(::countItem)) }
+            item { BarSection("Lugares", stats.places.map(::countItem)) }
             item { BarSection("Dónde la veo", stats.mediums.map(::countItem)) }
-            item {
-                BarSection(
-                    "Distribución de calificaciones",
-                    stats.ratingBuckets.mapIndexed { i, c ->
-                        BarItem("★ ${f1((i + 1) / 2.0)}", c.toDouble(), c.toString())
-                    }.reversed(),
-                )
+        }
+    }
+}
+
+@Composable
+private fun Highlights(stats: Stats, year: Int?) {
+    val topGenre = stats.genres.firstOrNull()
+    val topDirector = stats.directors.firstOrNull()
+    val topPeriod = stats.timeline.maxByOrNull { it.second }?.takeIf { it.second > 0 }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionTitle("Lo más destacado")
+            topGenre?.let { HighlightLine("Género más visto", "${it.name} (${it.count})") }
+            topDirector?.let { HighlightLine("Director más visto", "${it.name} (${it.count})") }
+            topPeriod?.let {
+                HighlightLine(if (year == null) "Año con más películas" else "Mejor mes", "${it.first} (${it.second})")
             }
         }
     }
 }
 
-private fun bestRated(items: List<RankItem>): List<BarItem> =
-    items.mapNotNull { r -> r.avgRating?.let { avg -> r to avg } }
-        .sortedWith(compareByDescending<Pair<RankItem, Double>> { it.second }.thenByDescending { it.first.count })
-        .take(8)
-        .map { (r, avg) -> BarItem(r.name, avg, "${f1(avg)} ★", "${r.count} vistas") }
-
-private fun countItem(r: RankItem) = BarItem(
-    label = r.name,
-    value = r.count.toDouble(),
-    valueText = r.count.toString(),
-    sub = r.avgRating?.let { "Calificación media ${f1(it)} ★" },
-)
+@Composable
+private fun HighlightLine(label: String, value: String) {
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
 
 @Composable
 private fun SummaryCard(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}) {
             Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -178,35 +208,126 @@ private fun SummaryCard(label: String, value: String, modifier: Modifier = Modif
 }
 
 @Composable
-private fun BarSection(title: String, items: List<BarItem>) {
+private fun HistogramCard(buckets: List<Int>) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle("Distribución de calificaciones")
+            if (buckets.all { it == 0 }) {
+                Text("Aún no has calificado películas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                return@Column
+            }
+            val max = buckets.max().coerceAtLeast(1)
+            Row(
+                Modifier.fillMaxWidth().height(130.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                buckets.forEachIndexed { i, c ->
+                    val barHeight = if (c == 0) 2.dp else (90f * c / max).dp.coerceAtLeast(4.dp)
+                    Column(
+                        Modifier.weight(1f).semantics(mergeDescendants = true) {
+                            contentDescription = "${ratingText(i + 1)} estrellas: $c películas"
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        Text(if (c > 0) c.toString() else "", style = MaterialTheme.typography.labelSmall)
+                        Box(
+                            Modifier.fillMaxWidth().height(barHeight)
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(if (c == max) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                buckets.indices.forEach { i ->
+                    Text(
+                        ratingText(i + 1),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Text("Estrellas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ToggleBarSection(
+    title: String,
+    first: Pair<String, List<BarItem>>,
+    second: Pair<String, List<BarItem>>,
+) {
+    var selected by remember { mutableIntStateOf(0) }
+    val options = listOf(first, second)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionTitle(title)
-            if (items.isEmpty()) {
-                Text("Sin datos.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                return@Column
-            }
-            val max = items.maxOf { it.value }.takeIf { it > 0 } ?: 1.0
-            items.forEach { item ->
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(item.valueText, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Box(
-                        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth((item.value / max).toFloat().coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                    item.sub?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEachIndexed { i, o ->
+                    FilterChip(selected = selected == i, onClick = { selected = i }, label = { Text(o.first) })
                 }
+            }
+            BarList(options[selected].second)
+        }
+    }
+}
+
+@Composable
+private fun BarSection(title: String, items: List<BarItem>, initialCount: Int = 5) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(title)
+            BarList(items, initialCount)
+        }
+    }
+}
+
+@Composable
+private fun BarList(items: List<BarItem>, initialCount: Int = 5) {
+    var expanded by remember { mutableStateOf(false) }
+    if (items.isEmpty()) {
+        Text("Sin datos.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val capped = items.take(50)
+    val shown = if (expanded) capped else capped.take(initialCount)
+    val max = capped.maxOf { it.value }.takeIf { it > 0 } ?: 1.0
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        shown.forEachIndexed { index, item ->
+            Column(
+                Modifier.semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.valueText, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth((item.value / max).toFloat().coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(
+                                if (index == 0) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            ),
+                    )
+                }
+                item.sub?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (capped.size > initialCount) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Ver menos" else "Ver más (${capped.size - initialCount})")
             }
         }
     }

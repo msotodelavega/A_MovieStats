@@ -1,0 +1,40 @@
+package com.movistat.app
+
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Estado del Catálogo. Vive en el ViewModel para que al cambiar de pestaña y volver
+ * no se pierdan la búsqueda, los filtros, los resultados ni la posición del scroll.
+ */
+class CatalogState {
+    var mode by mutableIntStateOf(0)
+    var query by mutableStateOf("")
+    var yearText by mutableStateOf("")
+    var genreId by mutableStateOf<Int?>(null)
+    var sortIdx by mutableIntStateOf(0)
+    var tab by mutableIntStateOf(0)
+
+    var people by mutableStateOf<List<TmdbPerson>>(emptyList())
+    var person by mutableStateOf<TmdbPerson?>(null)
+    var results by mutableStateOf<List<TmdbItem>>(emptyList())
+    var page by mutableIntStateOf(1)
+    var canMore by mutableStateOf(false)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+
+    /** Firma de la última carga completada: evita volver a llamar a TMDB al regresar a la pestaña. */
+    var loadedSig: List<Any?>? = null
+
+    val grid = LazyGridState()
+
+    fun setMode(i: Int) {
+        mode = i
+        person = null
+        people = emptyList()
+        results = emptyList()
+    }
+}
