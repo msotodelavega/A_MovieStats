@@ -142,20 +142,35 @@ fun CatalogScreen(
     val activeCount = listOf(year != null, genre != null, s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
 
-    suspend fun fetchMovies(p: Int): List<TmdbItem> = when {
-        s.query.isNotBlank() ->
-            Tmdb.search(key, s.query.trim(), year, p).filter { genre == null || it.genreIds.contains(genre) }
-        filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p)
-        else -> {
-            when (val kind = Tmdb.LISTS[s.tab].first) {
+    /** Resultado de pedir una "página lógica": ítems, última página de TMDB consumida y si quedan más. */
+    class Fetched(val items: List<TmdbItem>, val page: Int, val more: Boolean)
+
+    suspend fun fetchMovies(p: Int): Fetched {
+        if (s.query.isNotBlank()) {
+            // La búsqueda de TMDB no filtra por género: se filtra aquí y se piden
+            // más páginas hasta reunir resultados suficientes.
+            val acc = mutableListOf<TmdbItem>()
+            var page = p
+            var more = true
+            while (true) {
+                val raw = Tmdb.search(key, s.query.trim(), year, page)
+                acc += raw.filter { genre == null || it.genreIds.contains(genre) }
+                more = raw.size >= 20 && page < MAX_PAGES
+                if (!more || acc.size >= 12 || page - p >= 5) break
+                page++
+            }
+            return Fetched(acc, page, more)
+        }
+        val raw = when {
+            filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p)
+            else -> when (val kind = Tmdb.LISTS[s.tab].first) {
                 "all" -> Tmdb.discover(key, null, null, SORTS[s.sortIdx].first, p)
                 "recent" -> Tmdb.recent(key, p)
                 else -> Tmdb.list(key, kind, p)
             }
         }
+        return Fetched(raw, p, raw.isNotEmpty() && p < MAX_PAGES)
     }
-
-    fun hasMore(r: List<TmdbItem>) = s.page < MAX_PAGES && r.size >= 20 || (genre != null && s.query.isNotBlank() && r.isNotEmpty())
 
     // Texto que viene del buscador de "Mis películas" ("Buscar en el catálogo").
     LaunchedEffect(Unit) {
@@ -179,8 +194,9 @@ fun CatalogScreen(
         try {
             if (s.mode == 0) {
                 val r = fetchMovies(1)
-                s.results = r
-                s.canMore = hasMore(r)
+                s.results = r.items
+                s.page = r.page
+                s.canMore = r.more
             } else {
                 s.canMore = false
                 val p = s.person
@@ -220,9 +236,9 @@ fun CatalogScreen(
             s.loading = true
             try {
                 val more = fetchMovies(s.page + 1)
-                s.page += 1
-                s.results = (s.results + more).distinctBy { it.id }
-                s.canMore = hasMore(more)
+                s.page = more.page
+                s.results = (s.results + more.items).distinctBy { it.id }
+                s.canMore = more.more
             } catch (e: TmdbException) {
                 s.error = e.message
                 s.canMore = false
