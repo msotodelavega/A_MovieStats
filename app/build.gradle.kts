@@ -17,6 +17,16 @@ android {
         versionName = "1.0.0"
     }
 
+    // Llave de depuración fija: así cada APK nuevo se instala encima del anterior.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
