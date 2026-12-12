@@ -60,8 +60,9 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FormScreen(id: Long, vm: MovistatViewModel, onBack: () -> Unit) {
+fun FormScreen(id: Long, vm: MovistatViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val draft by vm.draft.collectAsStateWithLifecycle()
     val existing = entries?.firstOrNull { it.movie.id == id }?.movie
 
     Scaffold(
@@ -77,8 +78,8 @@ fun FormScreen(id: Long, vm: MovistatViewModel, onBack: () -> Unit) {
         },
     ) { pad ->
         when {
-            id == 0L -> MovieForm(Movie(title = ""), true, vm, entries.orEmpty(), onBack, Modifier.padding(pad))
-            existing != null -> MovieForm(existing, false, vm, entries.orEmpty(), onBack, Modifier.padding(pad))
+            id == 0L -> MovieForm(draft ?: Movie(title = ""), true, vm, entries.orEmpty(), onSaved, Modifier.padding(pad))
+            existing != null -> MovieForm(existing, false, vm, entries.orEmpty(), onSaved, Modifier.padding(pad))
             else -> Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }

@@ -24,6 +24,7 @@ import com.movistat.app.ui.DetailScreen
 import com.movistat.app.ui.FormScreen
 import com.movistat.app.ui.HomeScreen
 import com.movistat.app.ui.MovistatTheme
+import com.movistat.app.ui.SearchScreen
 import com.movistat.app.ui.StatsScreen
 
 class MainActivity : ComponentActivity() {
@@ -49,8 +50,20 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
             HomeScreen(
                 vm = vm,
                 onOpen = { nav.navigate("detail/$it") },
-                onAdd = { nav.navigate("form/0") },
+                onAdd = { nav.navigate("search") },
                 bottomBar = bottom,
+            )
+        }
+        composable("search") {
+            SearchScreen(
+                vm = vm,
+                onBack = { nav.popBackStack() },
+                onPicked = { nav.navigate("form/0") },
+                onManual = { vm.clearDraft(); nav.navigate("form/0") },
+                onOpenExisting = { id ->
+                    nav.popBackStack()
+                    nav.navigate("detail/$id")
+                },
             )
         }
         composable("stats") { StatsScreen(vm, bottom) }
@@ -67,6 +80,10 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                 id = e.arguments?.getLong("id") ?: 0L,
                 vm = vm,
                 onBack = { nav.popBackStack() },
+                onSaved = {
+                    if ((e.arguments?.getLong("id") ?: 0L) == 0L) nav.popBackStack("home", false) else nav.popBackStack()
+                    vm.clearDraft()
+                },
             )
         }
     }

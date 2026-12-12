@@ -113,7 +113,7 @@ fun Poster(path: String?, modifier: Modifier = Modifier) {
     ) {
         if (path != null) {
             AsyncImage(
-                model = File(path),
+                model = if (path.startsWith("http")) path else File(path),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

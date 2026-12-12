@@ -1,10 +1,12 @@
 package com.movistat.app
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -12,10 +14,54 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.URL
 import java.util.UUID
 
 class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = (app as MovistatApp).db.dao()
+    private val prefs = app.getSharedPreferences("movistat", Context.MODE_PRIVATE)
+
+    private val _apiKey = MutableStateFlow(prefs.getString("tmdb_key", "").orEmpty())
+
+    /** Clave de TMDB guardada en el teléfono (vacía si aún no se ha configurado). */
+    val apiKey: StateFlow<String> = _apiKey
+
+    fun saveApiKey(key: String) {
+        val k = key.trim()
+        prefs.edit().putString("tmdb_key", k).apply()
+        _apiKey.value = k
+    }
+
+    private val _draft = MutableStateFlow<Movie?>(null)
+
+    /** Película elegida en TMDB que el formulario muestra ya rellenada. */
+    val draft: StateFlow<Movie?> = _draft
+
+    fun clearDraft() {
+        _draft.value = null
+    }
+
+    /** Descarga los datos completos de TMDB y el póster, y deja el borrador listo para el formulario. */
+    suspend fun buildDraft(tmdbId: Long) {
+        val d = Tmdb.details(_apiKey.value, tmdbId)
+        val local = d.posterPath?.let { downloadPoster("${Tmdb.IMAGE_BASE}w500$it") }
+        _draft.value = d.movie.copy(posterPath = local)
+    }
+
+    private fun newPosterFile(): File {
+        val dir = File(getApplication<Application>().filesDir, "posters").apply { mkdirs() }
+        return File(dir, "${UUID.randomUUID()}.jpg")
+    }
+
+    private suspend fun downloadPoster(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val file = newPosterFile()
+            URL(url).openStream().use { i -> file.outputStream().use { o -> i.copyTo(o) } }
+            file.absolutePath
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /** null mientras carga la base de datos. */
     val entries: StateFlow<List<MovieEntry>?> =
@@ -64,8 +110,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun importPoster(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
             val context = getApplication<Application>()
-            val dir = File(context.filesDir, "posters").apply { mkdirs() }
-            val file = File(dir, "${UUID.randomUUID()}.jpg")
+            val file = newPosterFile()
             val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
             input.use { i -> file.outputStream().use { o -> i.copyTo(o) } }
             file.absolutePath

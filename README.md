@@ -2,9 +2,11 @@
 
 Diario personal de películas para Android: registra lo que ves, cuándo, dónde y con quién, califícalo y descubre tus estadísticas.
 
-Todo se guarda **localmente en el teléfono** (Room/SQLite). No requiere cuenta ni conexión a internet.
+Tus registros se guardan **localmente en el teléfono** (Room/SQLite). El catálogo de películas viene de **TMDB** (The Movie Database), que se actualiza con los nuevos estrenos; no hace falta agregarlas a mano.
 
 ## Funciones
+
+- **Catálogo siempre actualizado (TMDB)**: busca cualquier película por título o explora *En cartelera*, *Próximos estrenos* y *Populares*. Al elegir una, la app rellena año, director, reparto, géneros, duración y póster; tú solo agregas fecha, lugar, calificación, etc. También permite agregar manualmente si no la encuentras.
 
 - **Registro de películas**: título, año, director, géneros, actores, duración, póster (desde la galería), calificación y reseña.
 - **Visualizaciones múltiples**: cada vez que ves una película guardas fecha, lugar, medio (cine / casa / streaming / otro), acompañantes y notas. Las revisiones cuentan.
@@ -19,6 +21,14 @@ Todo se guarda **localmente en el teléfono** (Room/SQLite). No requiere cuenta 
   - actores más vistos, lugares y medios;
   - distribución de calificaciones.
 - **Exportar a CSV** (desde la pantalla de Estadísticas) para abrirlo en Excel/Sheets.
+
+## Configurar TMDB (una sola vez)
+
+1. Crea una cuenta gratuita en [themoviedb.org](https://www.themoviedb.org).
+2. En *Ajustes → API* solicita una clave de uso personal.
+3. En la app, al tocar **+**, pega la *API Key* (o el *Token de acceso de lectura*). Se guarda solo en tu teléfono.
+
+Datos de películas proporcionados por TMDB. Esta app usa la API de TMDB pero no está avalada ni certificada por TMDB.
 
 ## Compilar
 
@@ -35,16 +45,16 @@ El workflow de GitHub Actions (`.github/workflows/build.yml`) compila el APK en 
 
 ```
 app/src/main/java/com/movistat/app/
+├── Tmdb.kt              Cliente de la API de TMDB (búsqueda, cartelera, detalles)
 ├── Data.kt              Entidades Room (Movie, Viewing), DAO y base de datos
 ├── MovistatViewModel.kt   Estado, guardado, importación de pósters y exportación CSV
 ├── Stats.kt             Cálculo de estadísticas (lógica pura)
 ├── Util.kt              Formato de fechas, géneros, sugerencias
 ├── MainActivity.kt      Navegación
-└── ui/                  Pantallas Compose: Home, Detail, Form, Stats
+└── ui/                  Pantallas Compose: Home, Search, Detail, Form, Stats
 ```
 
 ## Ideas pendientes
 
-- Autocompletar datos y póster desde TMDB (requiere clave de API gratuita).
 - Importar el CSV exportado / copia de seguridad.
 - Lista de películas por ver (watchlist).
