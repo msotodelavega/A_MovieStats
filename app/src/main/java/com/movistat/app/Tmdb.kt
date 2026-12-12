@@ -125,7 +125,7 @@ object Tmdb {
 
         val actors = buildList {
             val cast = credits?.optJSONArray("cast")
-            if (cast != null) for (i in 0 until minOf(cast.length(), 8)) add(cast.getJSONObject(i).optString("name"))
+            if (cast != null) for (i in 0 until minOf(cast.length(), 30)) add(cast.getJSONObject(i).optString("name"))
         }
         val directors = buildList {
             val crew = credits?.optJSONArray("crew")
