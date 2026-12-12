@@ -10,7 +10,7 @@ val ALL_GENRES = listOf(
     "Misterio", "Musical", "Romance", "Suspenso", "Terror", "Western",
 )
 
-val MEDIUMS = listOf("Cine", "Casa", "Streaming", "Otro")
+val MEDIUMS = listOf("Cine", "Streaming", "Televisión", "Disco", "Otro")
 
 private val ES = Locale.forLanguageTag("es")
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy", ES)
