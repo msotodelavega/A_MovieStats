@@ -1,4 +1,4 @@
-# Movistat
+# MoviStat
 
 Diario personal de películas para Android: registra lo que ves, cuándo, dónde y con quién, califícalo y descubre tus estadísticas.
 

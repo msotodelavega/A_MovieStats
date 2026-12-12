@@ -76,7 +76,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Movistat", fontWeight = FontWeight.Bold) }) },
+        topBar = { TopAppBar(title = { Text("MoviStat", fontWeight = FontWeight.Bold) }) },
         bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Agregar película") }
