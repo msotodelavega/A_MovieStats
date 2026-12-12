@@ -1,4 +1,4 @@
-package com.moviesfad.app.ui
+package com.movistat.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,17 +43,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.moviesfad.app.MovieEntry
-import com.moviesfad.app.MoviesViewModel
-import com.moviesfad.app.formatDay
-import com.moviesfad.app.ratingText
+import com.movistat.app.MovieEntry
+import com.movistat.app.MovistatViewModel
+import com.movistat.app.formatDay
+import com.movistat.app.ratingText
 
 private val SORTS = listOf("Recientes", "Mejor calificadas", "Título", "Año")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    vm: MoviesViewModel,
+    vm: MovistatViewModel,
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
     bottomBar: @Composable () -> Unit,
@@ -76,7 +76,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Movies FAD", fontWeight = FontWeight.Bold) }) },
+        topBar = { TopAppBar(title = { Text("Movistat", fontWeight = FontWeight.Bold) }) },
         bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Agregar película") }

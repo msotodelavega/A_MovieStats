@@ -1,4 +1,4 @@
-package com.moviesfad.app
+package com.movistat.app
 
 /** Elemento de un ranking (género, director, actor, lugar…). [avgRating] en escala 0..5. */
 data class RankItem(val name: String, val count: Int, val avgRating: Double?)

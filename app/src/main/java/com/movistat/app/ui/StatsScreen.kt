@@ -1,4 +1,4 @@
-package com.moviesfad.app.ui
+package com.movistat.app.ui
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,10 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.moviesfad.app.MoviesViewModel
-import com.moviesfad.app.RankItem
-import com.moviesfad.app.computeStats
-import com.moviesfad.app.yearOf
+import com.movistat.app.MovistatViewModel
+import com.movistat.app.RankItem
+import com.movistat.app.computeStats
+import com.movistat.app.yearOf
 
 private data class BarItem(val label: String, val value: Double, val valueText: String, val sub: String? = null)
 
@@ -55,7 +55,7 @@ private fun f1(x: Double) = String.format(java.util.Locale.getDefault(), "%.1f",
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: MoviesViewModel, bottomBar: @Composable () -> Unit) {
+fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
@@ -73,7 +73,7 @@ fun StatsScreen(vm: MoviesViewModel, bottomBar: @Composable () -> Unit) {
             TopAppBar(
                 title = { Text("Estadísticas", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = { exporter.launch("movies-fad.csv") }) {
+                    IconButton(onClick = { exporter.launch("movistat.csv") }) {
                         Icon(Icons.Filled.Share, contentDescription = "Exportar CSV")
                     }
                 },

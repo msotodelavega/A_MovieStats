@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.moviesfad.app"
+    namespace = "com.movistat.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.moviesfad.app"
+        applicationId = "com.movistat.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

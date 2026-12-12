@@ -1,4 +1,4 @@
-package com.moviesfad.app.ui
+package com.movistat.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +29,7 @@ private val LightColors = lightColorScheme(
 )
 
 @Composable
-fun MoviesFadTheme(content: @Composable () -> Unit) {
+fun MovistatTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
         content = content,

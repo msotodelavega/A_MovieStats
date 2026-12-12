@@ -1,4 +1,4 @@
-package com.moviesfad.app.ui
+package com.movistat.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,21 +43,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.moviesfad.app.MEDIUMS
-import com.moviesfad.app.MoviesViewModel
-import com.moviesfad.app.Viewing
-import com.moviesfad.app.companionSuggestions
-import com.moviesfad.app.formatDay
-import com.moviesfad.app.placeSuggestions
-import com.moviesfad.app.ratingText
-import com.moviesfad.app.splitTags
-import com.moviesfad.app.todayEpochDay
+import com.movistat.app.MEDIUMS
+import com.movistat.app.MovistatViewModel
+import com.movistat.app.Viewing
+import com.movistat.app.companionSuggestions
+import com.movistat.app.formatDay
+import com.movistat.app.placeSuggestions
+import com.movistat.app.ratingText
+import com.movistat.app.splitTags
+import com.movistat.app.todayEpochDay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(
     id: Long,
-    vm: MoviesViewModel,
+    vm: MovistatViewModel,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
 ) {

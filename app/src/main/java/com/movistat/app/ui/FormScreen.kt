@@ -1,4 +1,4 @@
-package com.moviesfad.app.ui
+package com.movistat.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -46,21 +46,21 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.moviesfad.app.ALL_GENRES
-import com.moviesfad.app.Movie
-import com.moviesfad.app.MoviesViewModel
-import com.moviesfad.app.Viewing
-import com.moviesfad.app.actorSuggestions
-import com.moviesfad.app.companionSuggestions
-import com.moviesfad.app.directorSuggestions
-import com.moviesfad.app.placeSuggestions
-import com.moviesfad.app.splitTags
-import com.moviesfad.app.todayEpochDay
+import com.movistat.app.ALL_GENRES
+import com.movistat.app.Movie
+import com.movistat.app.MovistatViewModel
+import com.movistat.app.Viewing
+import com.movistat.app.actorSuggestions
+import com.movistat.app.companionSuggestions
+import com.movistat.app.directorSuggestions
+import com.movistat.app.placeSuggestions
+import com.movistat.app.splitTags
+import com.movistat.app.todayEpochDay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FormScreen(id: Long, vm: MoviesViewModel, onBack: () -> Unit) {
+fun FormScreen(id: Long, vm: MovistatViewModel, onBack: () -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val existing = entries?.firstOrNull { it.movie.id == id }?.movie
 
@@ -91,8 +91,8 @@ fun FormScreen(id: Long, vm: MoviesViewModel, onBack: () -> Unit) {
 private fun MovieForm(
     initial: Movie,
     isNew: Boolean,
-    vm: MoviesViewModel,
-    entries: List<com.moviesfad.app.MovieEntry>,
+    vm: MovistatViewModel,
+    entries: List<com.movistat.app.MovieEntry>,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

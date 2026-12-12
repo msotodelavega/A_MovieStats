@@ -1,4 +1,4 @@
-package com.moviesfad.app
+package com.movistat.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,18 +20,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.moviesfad.app.ui.DetailScreen
-import com.moviesfad.app.ui.FormScreen
-import com.moviesfad.app.ui.HomeScreen
-import com.moviesfad.app.ui.MoviesFadTheme
-import com.moviesfad.app.ui.StatsScreen
+import com.movistat.app.ui.DetailScreen
+import com.movistat.app.ui.FormScreen
+import com.movistat.app.ui.HomeScreen
+import com.movistat.app.ui.MovistatTheme
+import com.movistat.app.ui.StatsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MoviesFadTheme {
+            MovistatTheme {
                 AppNav()
             }
         }
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppNav(vm: MoviesViewModel = viewModel()) {
+private fun AppNav(vm: MovistatViewModel = viewModel()) {
     val nav = rememberNavController()
     val bottom: @Composable () -> Unit = { BottomBar(nav) }
     val idArg = listOf(navArgument("id") { type = NavType.LongType })

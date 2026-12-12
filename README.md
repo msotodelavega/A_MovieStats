@@ -1,4 +1,4 @@
-# Movies FAD
+# Movistat
 
 Diario personal de películas para Android: registra lo que ves, cuándo, dónde y con quién, califícalo y descubre tus estadísticas.
 
@@ -34,9 +34,9 @@ El workflow de GitHub Actions (`.github/workflows/build.yml`) compila el APK en 
 ## Estructura
 
 ```
-app/src/main/java/com/moviesfad/app/
+app/src/main/java/com/movistat/app/
 ├── Data.kt              Entidades Room (Movie, Viewing), DAO y base de datos
-├── MoviesViewModel.kt   Estado, guardado, importación de pósters y exportación CSV
+├── MovistatViewModel.kt   Estado, guardado, importación de pósters y exportación CSV
 ├── Stats.kt             Cálculo de estadísticas (lógica pura)
 ├── Util.kt              Formato de fechas, géneros, sugerencias
 ├── MainActivity.kt      Navegación

@@ -1,4 +1,4 @@
-package com.moviesfad.app
+package com.movistat.app
 
 import android.app.Application
 import android.net.Uri
@@ -14,8 +14,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-class MoviesViewModel(app: Application) : AndroidViewModel(app) {
-    private val dao = (app as MoviesFadApp).db.dao()
+class MovistatViewModel(app: Application) : AndroidViewModel(app) {
+    private val dao = (app as MovistatApp).db.dao()
 
     /** null mientras carga la base de datos. */
     val entries: StateFlow<List<MovieEntry>?> =

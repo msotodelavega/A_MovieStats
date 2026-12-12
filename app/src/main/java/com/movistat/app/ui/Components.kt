@@ -1,4 +1,4 @@
-package com.moviesfad.app.ui
+package com.movistat.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.moviesfad.app.formatDay
-import com.moviesfad.app.splitTags
+import com.movistat.app.formatDay
+import com.movistat.app.splitTags
 import java.io.File
 
 private val Gold = Color(0xFFFFC107)

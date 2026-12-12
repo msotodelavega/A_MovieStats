@@ -1,4 +1,4 @@
-package com.moviesfad.app
+package com.movistat.app
 
 import androidx.room.Dao
 import androidx.room.Database

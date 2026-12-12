@@ -1,4 +1,4 @@
-package com.moviesfad.app
+package com.movistat.app
 
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
