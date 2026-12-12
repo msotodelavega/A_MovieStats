@@ -184,6 +184,8 @@ private fun DetailContent(
 
         RatingInput(movie.rating, onChange = { vm.updateMovie(movie.copy(rating = it)) }, starSize = 40.dp)
 
+        TmdbLinkButton(movie.tmdbId, Modifier.fillMaxWidth())
+
         val genres = movie.genres.splitTags()
         if (genres.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -305,3 +305,17 @@ fun DropdownChip(label: String, options: List<String>, onSelect: (Int) -> Unit) 
 }
 
 private const val DAY_MILLIS = 86_400_000L
+
+/** Abre la ficha completa de la película en TMDB (reparto, equipo, tráilers, dónde verla…). */
+@androidx.compose.runtime.Composable
+fun TmdbLinkButton(tmdbId: Long?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    if (tmdbId == null || tmdbId <= 0L) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.material3.OutlinedButton(
+        onClick = {
+            val uri = android.net.Uri.parse("https://www.themoviedb.org/movie/$tmdbId?language=es-ES")
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+        },
+        modifier = modifier,
+    ) { androidx.compose.material3.Text("Ver ficha completa en TMDB") }
+}

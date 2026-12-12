@@ -66,6 +66,7 @@ fun QuickAddSheet(
             DateField("Fecha en que la vi", date, { date = it })
             MediumChips(medium) { medium = it }
             Button(onClick = { onSave(rating, date, medium) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
+            TmdbLinkButton(movie.tmdbId, Modifier.fillMaxWidth())
             TextButton(onClick = onFull, modifier = Modifier.fillMaxWidth()) { Text("Editar todos los datos") }
         }
     }
