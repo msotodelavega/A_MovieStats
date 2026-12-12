@@ -6,10 +6,19 @@
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:scaleX="0.95"
-        android:scaleY="0.95">
+        android:scaleX="0.92"
+        android:scaleY="0.92">
         <path
+            android:pathData="M76,31L34,31L62,54L34,77L76,77"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="7"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M34,40L34,68L52,54Z"
             android:fillColor="#FFFFFF"
-            android:pathData="M78,80L30,80L30,68L54,54L30,40L30,28L78,28L78,38L40.6,38L68,54L40.6,70L78,70ZM30,68L30,40L54,54Z" />
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineJoin="round" />
     </group>
 </vector>
