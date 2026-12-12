@@ -39,11 +39,10 @@ object Tmdb {
 
     /** Identificador de TMDB -> etiqueta. */
     val LISTS = listOf(
-        "all" to "Todas las películas",
-        "now_playing" to "En cartelera",
-        "popular" to "Populares",
+        "recent" to "Más recientes",
+        "popular" to "Más populares",
         "upcoming" to "Próximos estrenos",
-        "top_rated" to "Mejor calificadas",
+        "all" to "Todas",
     )
 
     /** Géneros de TMDB (los identificadores son fijos). */
@@ -65,12 +64,30 @@ object Tmdb {
     suspend fun list(key: String, kind: String, page: Int): List<TmdbItem> =
         items(get(key, "/movie/$kind", mapOf("page" to page.toString())))
 
+    /** Estrenos ya publicados, del más nuevo al más antiguo (sin cortos). */
+    suspend fun recent(key: String, page: Int): List<TmdbItem> =
+        items(
+            get(
+                key,
+                "/discover/movie",
+                mapOf(
+                    "sort_by" to "primary_release_date.desc",
+                    "primary_release_date.lte" to LocalDate.now().toString(),
+                    "with_runtime.gte" to "60",
+                    "vote_count.gte" to "3",
+                    "include_adult" to "false",
+                    "page" to page.toString(),
+                ),
+            ),
+        )
+
     /** Explorar el catálogo por año y/o género. [sort] es un valor de sort_by de TMDB. */
     suspend fun discover(key: String, year: Int?, genreId: Int?, sort: String, page: Int): List<TmdbItem> {
         val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
         if (year != null) p["primary_release_year"] = year.toString()
         if (genreId != null) p["with_genres"] = genreId.toString()
         if (sort.startsWith("vote_average")) p["vote_count.gte"] = "300"
+        if (sort.startsWith("title")) p["vote_count.gte"] = "1"
         if (sort.startsWith("primary_release_date")) {
             p["vote_count.gte"] = "10"
             p["primary_release_date.lte"] = LocalDate.now().toString()

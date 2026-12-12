@@ -87,7 +87,12 @@ private val SORTS = listOf(
     "popularity.desc" to "Más populares",
     "vote_average.desc" to "Mejor calificadas",
     "primary_release_date.desc" to "Más recientes",
+    "title.asc" to "A → Z",
+    "title.desc" to "Z → A",
 )
+
+/** TMDB solo permite recorrer 500 páginas (10 000 resultados) por consulta. */
+private const val MAX_PAGES = 500
 private val MODES = listOf("Película", "Actor / actriz", "Director")
 
 private val FULL_WIDTH: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -101,6 +106,8 @@ private fun sortLocal(items: List<TmdbItem>, idx: Int): List<TmdbItem> = when (i
         val today = LocalDate.now().toString()
         items.filter { it.date.isNotBlank() && it.date <= today }.sortedByDescending { it.date }
     }
+    3 -> items.sortedBy { it.title.lowercase() }
+    4 -> items.sortedByDescending { it.title.lowercase() }
     else -> items.sortedByDescending { it.popularity }
 }
 
@@ -140,16 +147,15 @@ fun CatalogScreen(
             Tmdb.search(key, s.query.trim(), year, p).filter { genre == null || it.genreIds.contains(genre) }
         filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p)
         else -> {
-            val kind = Tmdb.LISTS[s.tab].first
-            if (kind == "all") {
-                Tmdb.discover(key, null, null, SORTS[s.sortIdx].first, p)
-            } else {
-                Tmdb.list(key, kind, p)
+            when (val kind = Tmdb.LISTS[s.tab].first) {
+                "all" -> Tmdb.discover(key, null, null, SORTS[s.sortIdx].first, p)
+                "recent" -> Tmdb.recent(key, p)
+                else -> Tmdb.list(key, kind, p)
             }
         }
     }
 
-    fun hasMore(r: List<TmdbItem>) = r.size >= 20 || (genre != null && s.query.isNotBlank() && r.isNotEmpty())
+    fun hasMore(r: List<TmdbItem>) = s.page < MAX_PAGES && r.size >= 20 || (genre != null && s.query.isNotBlank() && r.isNotEmpty())
 
     // Texto que viene del buscador de "Mis películas" ("Buscar en el catálogo").
     LaunchedEffect(Unit) {
@@ -306,7 +312,7 @@ fun CatalogScreen(
                                     )
                                 }
                                 // Con "Todas las películas" se elige el orden junto a la pestaña.
-                                if (i == 0 && s.tab == 0) {
+                                if (list.first == "all" && s.tab == i) {
                                     item {
                                         DropdownChip(
                                             label = SORTS[s.sortIdx].second,
@@ -383,6 +389,16 @@ fun CatalogScreen(
                         items(s.results, key = { it.id }) { movie ->
                             val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
                             MovieTile(movie, seen) { pick(movie) }
+                        }
+                    }
+                    if (s.page >= MAX_PAGES && !s.canMore) {
+                        item(span = FULL_WIDTH) {
+                            Text(
+                                "Llegaste al límite de TMDB (10 000 películas por lista). " +
+                                    "Para ver más, filtra por año o género, o busca por título, actor o director.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     item(span = FULL_WIDTH) {
