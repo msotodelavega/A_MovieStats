@@ -51,6 +51,7 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                 vm = vm,
                 onOpen = { nav.navigate("detail/$it") },
                 onAdd = { nav.navigate("search") },
+                onSearchCatalog = { q -> vm.searchSeed = q; nav.navigate("search") },
                 bottomBar = bottom,
             )
         }

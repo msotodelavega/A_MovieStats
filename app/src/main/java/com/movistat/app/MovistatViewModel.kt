@@ -32,6 +32,15 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         _apiKey.value = k
     }
 
+    /** Texto con el que se abre la búsqueda del catálogo (viene del buscador del Diario). */
+    var searchSeed: String = ""
+
+    fun consumeSeed(): String {
+        val s = searchSeed
+        searchSeed = ""
+        return s
+    }
+
     private val _draft = MutableStateFlow<Movie?>(null)
 
     /** Película elegida en TMDB que el formulario muestra ya rellenada. */

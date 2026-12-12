@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -30,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,12 +56,31 @@ import com.movistat.app.MovistatViewModel
 import com.movistat.app.Tmdb
 import com.movistat.app.TmdbException
 import com.movistat.app.TmdbItem
+import com.movistat.app.TmdbPerson
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+private val SORTS = listOf(
+    "popularity.desc" to "Más populares",
+    "vote_average.desc" to "Mejor calificadas",
+    "primary_release_date.desc" to "Más recientes",
+)
+private val MODES = listOf("Películas", "Actor / actriz", "Director")
+
+/** Orden local para las filmografías (TMDB las devuelve sin ordenar). */
+private fun sortLocal(items: List<TmdbItem>, idx: Int): List<TmdbItem> = when (idx) {
+    1 -> items.filter { it.votes >= 50 }.sortedByDescending { it.rating }
+    2 -> {
+        val today = LocalDate.now().toString()
+        items.filter { it.date.isNotBlank() && it.date <= today }.sortedByDescending { it.date }
+    }
+    else -> items.sortedByDescending { it.popularity }
+}
 
 /**
- * Pantalla para agregar una película: se busca en TMDB (o se exploran cartelera, estrenos
- * y populares, que TMDB mantiene al día) y se elige la que se vio.
+ * Catálogo de TMDB (siempre al día): buscar por título, por actor o por director,
+ * filtrar por año y género, o explorar cartelera, estrenos y populares.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,29 +95,67 @@ fun SearchScreen(
     val entries by vm.entries.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
-    var query by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf(vm.consumeSeed()) }
+    var yearText by rememberSaveable { mutableStateOf("") }
+    var genreIdState by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sortIdx by rememberSaveable { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editKey by remember { mutableStateOf(false) }
+
+    var people by remember { mutableStateOf<List<TmdbPerson>>(emptyList()) }
+    var person by remember { mutableStateOf<TmdbPerson?>(null) }
     var results by remember { mutableStateOf<List<TmdbItem>>(emptyList()) }
+    var page by remember { mutableIntStateOf(1) }
+    var canMore by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
 
+    val year = yearText.takeIf { it.length == 4 }?.toIntOrNull()
+    val genre = genreIdState
+    val filtersActive = year != null || genre != null
+
+    suspend fun fetchMovies(p: Int): List<TmdbItem> = when {
+        query.isNotBlank() ->
+            Tmdb.search(key, query.trim(), year, p).filter { genre == null || it.genreIds.contains(genre) }
+        filtersActive -> Tmdb.discover(key, year, genre, SORTS[sortIdx].first, p)
+        else -> Tmdb.list(key, Tmdb.LISTS[tab].first, p)
+    }
+
+    fun hasMore(r: List<TmdbItem>) = r.size >= 20 || (genre != null && query.isNotBlank() && r.isNotEmpty())
+
     LaunchedEffect(Unit) { vm.clearDraft() }
 
-    LaunchedEffect(query, tab, key) {
+    LaunchedEffect(key, mode, query, yearText, genreIdState, sortIdx, tab, person) {
         if (key.isBlank()) return@LaunchedEffect
-        if (query.isNotBlank()) delay(400)
+        if (query.isNotBlank() || yearText.isNotEmpty()) delay(400)
         loading = true
         error = null
+        page = 1
         try {
-            results = if (query.isBlank()) {
-                Tmdb.list(key, Tmdb.LISTS[tab].first)
+            if (mode == 0) {
+                val r = fetchMovies(1)
+                results = r
+                canMore = hasMore(r)
             } else {
-                Tmdb.search(key, query.trim())
+                canMore = false
+                val p = person
+                if (p == null) {
+                    results = emptyList()
+                    people = if (query.isBlank()) emptyList() else Tmdb.searchPeople(key, query.trim())
+                } else {
+                    people = emptyList()
+                    results = sortLocal(
+                        Tmdb.personMovies(key, p.id, mode == 2)
+                            .filter { (year == null || it.year == year) && (genre == null || it.genreIds.contains(genre)) },
+                        sortIdx,
+                    )
+                }
             }
         } catch (e: TmdbException) {
             results = emptyList()
+            people = emptyList()
             error = e.message
         }
         loading = false
@@ -120,7 +184,7 @@ fun SearchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Agregar película") },
+                title = { Text("Catálogo de películas") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
@@ -146,16 +210,69 @@ fun SearchScreen(
             }
             if (key.isNotBlank()) {
                 item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(MODES.size) { i ->
+                            FilterChip(
+                                selected = mode == i,
+                                onClick = {
+                                    mode = i
+                                    person = null
+                                    people = emptyList()
+                                    results = emptyList()
+                                },
+                                label = { Text(MODES[i]) },
+                            )
+                        }
+                    }
+                }
+                item {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = { query = it; if (mode != 0) person = null },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        placeholder = { Text("Buscar película por título…") },
+                        placeholder = {
+                            Text(
+                                when (mode) {
+                                    0 -> "Título de la película…"
+                                    1 -> "Nombre del actor o actriz…"
+                                    else -> "Nombre del director…"
+                                },
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (query.isBlank()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            OutlinedTextField(
+                                value = yearText,
+                                onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
+                                label = { Text("Año") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.width(100.dp),
+                            )
+                        }
+                        item {
+                            val genreNames = listOf("Todos los géneros") + Tmdb.GENRES.map { it.name }
+                            DropdownChip(
+                                label = genre?.let { g -> Tmdb.GENRES.firstOrNull { it.id == g }?.name } ?: "Género",
+                                options = genreNames,
+                            ) { i -> genreIdState = if (i == 0) null else Tmdb.GENRES[i - 1].id }
+                        }
+                        if (mode != 0 || (query.isBlank() && filtersActive)) {
+                            item {
+                                DropdownChip(
+                                    label = SORTS[sortIdx].second,
+                                    options = SORTS.map { it.second },
+                                ) { sortIdx = it }
+                            }
+                        }
+                    }
+                }
+                if (mode == 0 && query.isBlank() && !filtersActive) {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(Tmdb.LISTS.size) { i ->
@@ -172,17 +289,68 @@ fun SearchScreen(
                 error?.let { msg ->
                     item { Text(msg, color = MaterialTheme.colorScheme.error) }
                 }
-                if (!loading && error == null && results.isEmpty()) {
+
+                val chosen = person
+                if (mode != 0 && chosen != null) {
                     item {
-                        Text(
-                            if (query.isBlank()) "Sin resultados." else "No se encontró \"$query\" en TMDB.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(
+                                (if (mode == 2) "Dirigidas por " else "Películas de ") + chosen.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { person = null }) { Text("Cambiar") }
+                        }
                     }
                 }
-                items(results, key = { it.id }) { item ->
-                    val seen = entries.orEmpty().any { it.movie.tmdbId == item.id }
-                    ResultCard(item, seen) { pick(item) }
+                if (mode != 0 && chosen == null) {
+                    if (query.isBlank()) {
+                        item {
+                            Text(
+                                "Escribe el nombre y elige a la persona para ver todas sus películas.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(people, key = { "p${it.id}" }) { p -> PersonCard(p) { person = p } }
+                    if (!loading && error == null && query.isNotBlank() && people.isEmpty()) {
+                        item { Text("No se encontró a \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                } else {
+                    if (!loading && error == null && results.isEmpty()) {
+                        item {
+                            Text(
+                                if (query.isBlank() && !filtersActive && chosen == null) "Sin resultados." else "Sin resultados con esos filtros.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(results, key = { it.id }) { movie ->
+                        val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
+                        ResultCard(movie, seen) { pick(movie) }
+                    }
+                    if (canMore && !loading) {
+                        item {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        loading = true
+                                        try {
+                                            val more = fetchMovies(page + 1)
+                                            page += 1
+                                            results = (results + more).distinctBy { it.id }
+                                            canMore = hasMore(more)
+                                        } catch (e: TmdbException) {
+                                            error = e.message
+                                        }
+                                        loading = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Cargar más") }
+                        }
+                    }
                 }
                 item {
                     OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
@@ -196,6 +364,45 @@ fun SearchScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DropdownChip(label: String, options: List<String>, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(
+            onClick = { open = true },
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onSelect(i) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonCard(person: TmdbPerson, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Poster(
+                person.profilePath?.let { "${Tmdb.IMAGE_BASE}w185$it" },
+                Modifier.width(56.dp).height(72.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(person.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (person.department.isNotBlank()) {
+                    Text(
+                        person.department,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

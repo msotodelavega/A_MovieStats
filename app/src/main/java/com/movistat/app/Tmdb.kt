@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.LocalDate
 
 class TmdbException(message: String) : Exception(message)
 
@@ -16,7 +17,16 @@ data class TmdbItem(
     val year: Int?,
     val posterPath: String?,
     val overview: String,
+    val date: String = "",
+    val genreIds: List<Int> = emptyList(),
+    val popularity: Double = 0.0,
+    val rating: Double = 0.0,
+    val votes: Int = 0,
 )
+
+data class TmdbPerson(val id: Long, val name: String, val department: String, val profilePath: String?)
+
+data class TmdbGenre(val id: Int, val name: String)
 
 data class TmdbDetails(val movie: Movie, val posterPath: String?)
 
@@ -34,11 +44,61 @@ object Tmdb {
         "popular" to "Populares",
     )
 
-    suspend fun search(key: String, query: String): List<TmdbItem> =
-        items(get(key, "/search/movie", mapOf("query" to query, "include_adult" to "false")))
+    /** Géneros de TMDB (los identificadores son fijos). */
+    val GENRES = listOf(
+        TmdbGenre(28, "Acción"), TmdbGenre(12, "Aventura"), TmdbGenre(16, "Animación"),
+        TmdbGenre(35, "Comedia"), TmdbGenre(80, "Crimen"), TmdbGenre(99, "Documental"),
+        TmdbGenre(18, "Drama"), TmdbGenre(10751, "Familia"), TmdbGenre(14, "Fantasía"),
+        TmdbGenre(36, "Historia"), TmdbGenre(27, "Terror"), TmdbGenre(10402, "Música"),
+        TmdbGenre(9648, "Misterio"), TmdbGenre(10749, "Romance"), TmdbGenre(878, "Ciencia ficción"),
+        TmdbGenre(53, "Suspense"), TmdbGenre(10752, "Bélica"), TmdbGenre(37, "Western"),
+    )
 
-    suspend fun list(key: String, kind: String): List<TmdbItem> =
-        items(get(key, "/movie/$kind", emptyMap()))
+    suspend fun search(key: String, query: String, year: Int?, page: Int): List<TmdbItem> {
+        val p = mutableMapOf("query" to query, "include_adult" to "false", "page" to page.toString())
+        if (year != null) p["primary_release_year"] = year.toString()
+        return items(get(key, "/search/movie", p))
+    }
+
+    suspend fun list(key: String, kind: String, page: Int): List<TmdbItem> =
+        items(get(key, "/movie/$kind", mapOf("page" to page.toString())))
+
+    /** Explorar el catálogo por año y/o género. [sort] es un valor de sort_by de TMDB. */
+    suspend fun discover(key: String, year: Int?, genreId: Int?, sort: String, page: Int): List<TmdbItem> {
+        val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
+        if (year != null) p["primary_release_year"] = year.toString()
+        if (genreId != null) p["with_genres"] = genreId.toString()
+        if (sort.startsWith("vote_average")) p["vote_count.gte"] = "300"
+        if (sort.startsWith("primary_release_date")) {
+            p["vote_count.gte"] = "10"
+            p["primary_release_date.lte"] = LocalDate.now().toString()
+        }
+        return items(get(key, "/discover/movie", p))
+    }
+
+    suspend fun searchPeople(key: String, query: String): List<TmdbPerson> {
+        val arr = get(key, "/search/person", mapOf("query" to query, "include_adult" to "false"))
+            .optJSONArray("results") ?: return emptyList()
+        return (0 until minOf(arr.length(), 12)).map { arr.getJSONObject(it) }.map { o ->
+            TmdbPerson(
+                id = o.getLong("id"),
+                name = o.optString("name"),
+                department = o.optString("known_for_department"),
+                profilePath = if (o.isNull("profile_path")) null else o.optString("profile_path"),
+            )
+        }
+    }
+
+    /** Todas las películas de una persona, como actor/actriz o como director. */
+    suspend fun personMovies(key: String, personId: Long, directing: Boolean): List<TmdbItem> {
+        val j = get(key, "/person/$personId/movie_credits", emptyMap())
+        val arr = j.optJSONArray(if (directing) "crew" else "cast") ?: return emptyList()
+        return (0 until arr.length())
+            .map { arr.getJSONObject(it) }
+            .filter { !directing || it.optString("job") == "Director" }
+            .map { parseItem(it) }
+            .distinctBy { it.id }
+    }
 
     suspend fun details(key: String, id: Long): TmdbDetails {
         val j = get(key, "/movie/$id", mapOf("append_to_response" to "credits"))
@@ -75,17 +135,29 @@ object Tmdb {
         return TmdbDetails(movie, poster)
     }
 
+    private fun parseItem(o: JSONObject): TmdbItem {
+        val date = o.optString("release_date")
+        val genres = buildList {
+            val g = o.optJSONArray("genre_ids")
+            if (g != null) for (i in 0 until g.length()) add(g.getInt(i))
+        }
+        return TmdbItem(
+            id = o.getLong("id"),
+            title = o.optString("title"),
+            year = date.take(4).toIntOrNull(),
+            posterPath = if (o.isNull("poster_path")) null else o.optString("poster_path"),
+            overview = o.optString("overview"),
+            date = date,
+            genreIds = genres,
+            popularity = o.optDouble("popularity", 0.0),
+            rating = o.optDouble("vote_average", 0.0),
+            votes = o.optInt("vote_count", 0),
+        )
+    }
+
     private fun items(j: JSONObject): List<TmdbItem> {
         val arr = j.optJSONArray("results") ?: return emptyList()
-        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { o ->
-            TmdbItem(
-                id = o.getLong("id"),
-                title = o.optString("title"),
-                year = o.optString("release_date").take(4).toIntOrNull(),
-                posterPath = if (o.isNull("poster_path")) null else o.optString("poster_path"),
-                overview = o.optString("overview"),
-            )
-        }
+        return (0 until arr.length()).map { parseItem(arr.getJSONObject(it)) }
     }
 
     private suspend fun get(key: String, path: String, params: Map<String, String>): JSONObject =

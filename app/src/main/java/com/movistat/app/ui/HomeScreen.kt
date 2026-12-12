@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ fun HomeScreen(
     vm: MovistatViewModel,
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
+    onSearchCatalog: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
@@ -87,7 +89,7 @@ fun HomeScreen(
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                placeholder = { Text("Buscar por título, director, actor, lugar…") },
+                placeholder = { Text("Buscar en mis películas vistas…") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -103,16 +105,25 @@ fun HomeScreen(
                 entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                list.isEmpty() -> Column(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     Text(
                         if (entries.orEmpty().isEmpty()) {
-                            "Aún no has registrado películas.\nToca + para agregar la primera."
+                            "Aún no has registrado películas.\nToca + para buscar en el catálogo y agregar la primera."
                         } else {
-                            "Sin resultados para \"$query\"."
+                            "No tienes ninguna película vista que coincida con \"$query\"."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (query.isNotBlank()) {
+                        Button(onClick = { onSearchCatalog(query.trim()) }, modifier = Modifier.padding(top = 16.dp)) {
+                            Text("Buscar \"${query.trim()}\" en el catálogo")
+                        }
+                    }
                 }
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
