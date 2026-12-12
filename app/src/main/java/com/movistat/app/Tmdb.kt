@@ -141,6 +141,15 @@ object Tmdb {
             if (g != null) for (i in 0 until g.length()) add(g.getJSONObject(i).optString("name"))
         }
 
+        val countries = buildList {
+            val c = j.optJSONArray("production_countries")
+            if (c != null) for (i in 0 until c.length()) {
+                val iso = c.getJSONObject(i).optString("iso_3166_1")
+                val name = if (iso.isNotBlank()) java.util.Locale("", iso).getDisplayCountry(java.util.Locale("es")) else ""
+                add(name.ifBlank { c.getJSONObject(i).optString("name") }.replace(",", ""))
+            }
+        }
+
         val movie = Movie(
             title = j.optString("title"),
             year = j.optString("release_date").take(4).toIntOrNull(),
@@ -149,6 +158,7 @@ object Tmdb {
             actors = actors.filter { it.isNotBlank() }.joinToString(", "),
             runtimeMin = j.optInt("runtime").takeIf { it > 0 },
             tmdbId = id,
+            country = countries.filter { it.isNotBlank() }.joinToString(", "),
         )
         val poster = if (j.isNull("poster_path")) null else j.optString("poster_path")
         return TmdbDetails(movie, poster)

@@ -1,0 +1,95 @@
+package com.movistat.app.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.movistat.app.MovistatViewModel
+import java.time.LocalDate
+
+/** Ajustes: clave de TMDB y copia de seguridad (guardar y restaurar). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Unit) {
+    val feedback = LocalFeedback.current
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            vm.exportBackup(uri) { ok ->
+                feedback.show(if (ok) "Copia guardada correctamente" else "No se pudo guardar la copia")
+            }
+            onDismiss()
+        }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            vm.restoreBackup(uri) { r ->
+                feedback.show(
+                    when {
+                        r == null -> "No se pudo restaurar: el archivo no es una copia de MoviStat"
+                        r.added == 0 && r.watchAdded == 0 -> "No había nada nuevo que restaurar (${r.skipped} ya estaban)"
+                        else -> buildString {
+                            append("Restauradas ${r.added} películas")
+                            if (r.watchAdded > 0) append(" y ${r.watchAdded} en Por ver")
+                            if (r.skipped > 0) append(" (${r.skipped} ya estaban)")
+                        }
+                    },
+                )
+            }
+            onDismiss()
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Ajustes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+            Text("Catálogo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            OutlinedButton(onClick = { onDismiss(); onKey() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Clave de TMDB")
+            }
+
+            Text(
+                "Copia de seguridad",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                "Guarda en un solo archivo tus películas, calificaciones, visualizaciones, pósters y la lista " +
+                    "Por ver. Guárdalo en Drive o envíalo por correo para no perderlo si cambias de celular.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { exporter.launch("MoviStat-copia-${LocalDate.now()}.zip") },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Guardar copia de seguridad") }
+            OutlinedButton(
+                onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Restaurar desde una copia") }
+            Text(
+                "Al restaurar solo se agregan las películas que aún no tienes; no se borra ni se cambia nada de lo que ya hay.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

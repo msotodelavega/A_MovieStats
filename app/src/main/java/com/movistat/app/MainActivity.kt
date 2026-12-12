@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.Icon
@@ -20,11 +21,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -41,6 +44,7 @@ import com.movistat.app.ui.HomeScreen
 import com.movistat.app.ui.LocalFeedback
 import com.movistat.app.ui.MovistatTheme
 import com.movistat.app.ui.StatsScreen
+import com.movistat.app.ui.WatchScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +78,11 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
     val bottom: @Composable () -> Unit = { BottomBar(nav) }
     val idArg = listOf(navArgument("id") { type = NavType.LongType })
 
+    // Completa país y reparto de las películas registradas antes de que la app los guardara.
+    val loaded = vm.entries.collectAsStateWithLifecycle().value != null
+    val key = vm.apiKey.collectAsStateWithLifecycle().value
+    LaunchedEffect(loaded, key) { if (loaded) vm.backfillDetails() }
+
     CompositionLocalProvider(LocalFeedback provides feedback) {
         Box(Modifier.fillMaxSize()) {
             NavHost(nav, startDestination = "catalog") {
@@ -83,6 +92,15 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                         onPicked = { nav.navigate("form/0") },
                         onManual = { vm.clearDraft(); nav.navigate("form/0") },
                         onOpenExisting = { id -> nav.navigate("detail/$id") },
+                        bottomBar = bottom,
+                    )
+                }
+                composable("watch") {
+                    WatchScreen(
+                        vm = vm,
+                        onFull = { nav.navigate("form/0") },
+                        onOpenExisting = { id -> nav.navigate("detail/$id") },
+                        onGoCatalog = { nav.goToTab("catalog") },
                         bottomBar = bottom,
                     )
                 }
@@ -139,6 +157,12 @@ private fun BottomBar(nav: NavHostController) {
             onClick = { nav.goToTab("catalog") },
             icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
             label = { Text("Catálogo") },
+        )
+        NavigationBarItem(
+            selected = current == "watch",
+            onClick = { nav.goToTab("watch") },
+            icon = { Icon(Icons.Filled.Bookmark, contentDescription = null) },
+            label = { Text("Por ver") },
         )
         NavigationBarItem(
             selected = current == "home",

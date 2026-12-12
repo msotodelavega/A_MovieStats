@@ -13,6 +13,13 @@ data class Stats(
     val actors: List<RankItem>,
     val places: List<RankItem>,
     val mediums: List<RankItem>,
+    val countries: List<RankItem>,
+    /** Década de estreno ("1990s") -> visualizaciones. */
+    val decades: List<RankItem>,
+    /** Rangos de duración -> visualizaciones. */
+    val durations: List<RankItem>,
+    /** Año de estreno -> películas calificadas y nota media (0..5). Solo años con datos. */
+    val releaseYears: List<RankItem>,
     /** Etiqueta -> cantidad de visualizaciones (meses del año elegido, o años si es "Todos"). */
     val timeline: List<Pair<String, Int>>,
     /** Índice 0..9 = calificación 0.5..5 estrellas -> cantidad de películas. */
@@ -59,6 +66,30 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
             .map { (name, count) -> RankItem(name, count, null) }
             .sortedWith(compareByDescending<RankItem> { it.count }.thenBy { it.name })
 
+    val decades = rank { m -> listOfNotNull(m.year?.let { "${it / 10 * 10}s" }) }
+        .sortedBy { it.name }
+
+    val durationBuckets = listOf("Menos de 90 min", "90 a 120 min", "120 a 150 min", "Más de 150 min")
+    val durationCounts = IntArray(4)
+    pairs.forEach { (m, _) ->
+        val r = m.runtimeMin ?: return@forEach
+        durationCounts[
+            when {
+                r < 90 -> 0
+                r < 120 -> 1
+                r <= 150 -> 2
+                else -> 3
+            },
+        ]++
+    }
+    val durations = durationBuckets.mapIndexed { i, label -> RankItem(label, durationCounts[i], null) }
+        .filter { it.count > 0 }
+
+    val ratedByYear = distinctMovies.filter { it.rating > 0 && it.year != null }.groupBy { it.year!! }
+    val releaseYears = ratedByYear.map { (y, ms) ->
+        RankItem(y.toString(), ms.size, ms.map { it.rating }.average() / 2.0)
+    }
+
     val rated = distinctMovies.filter { it.rating > 0 }
     val buckets = MutableList(10) { 0 }
     rated.forEach { buckets[it.rating - 1]++ }
@@ -83,6 +114,10 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         actors = rank { it.actors.splitTags() },
         places = rankViewings { it.place.trim() },
         mediums = rankViewings { it.medium },
+        countries = rank { it.country.splitTags() },
+        decades = decades,
+        durations = durations,
+        releaseYears = releaseYears,
         timeline = timeline,
         ratingBuckets = buckets,
     )

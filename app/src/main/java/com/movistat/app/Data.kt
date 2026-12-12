@@ -7,6 +7,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
@@ -33,6 +34,18 @@ data class Movie(
     val review: String = "",
     val favorite: Boolean = false,
     val tmdbId: Long? = null,
+    /** Países de producción, separados por comas (en español). */
+    val country: String = "",
+)
+
+/** Película guardada para ver más adelante ("Por ver"). El póster es la ruta remota de TMDB. */
+@Entity(tableName = "watchlist")
+data class WatchItem(
+    @PrimaryKey val tmdbId: Long,
+    val title: String,
+    val year: Int? = null,
+    val posterPath: String? = null,
+    val addedDay: Long,
 )
 
 /** Una vez que se vio una película (puede haber varias por película). */
@@ -79,6 +92,27 @@ interface MovieDao {
     @Query("SELECT * FROM viewings")
     fun observeViewings(): Flow<List<Viewing>>
 
+    @Query("SELECT * FROM movies")
+    suspend fun getMovies(): List<Movie>
+
+    @Query("SELECT * FROM viewings")
+    suspend fun getViewings(): List<Viewing>
+
+    @Query("SELECT * FROM watchlist ORDER BY addedDay DESC, title")
+    fun observeWatch(): Flow<List<WatchItem>>
+
+    @Query("SELECT * FROM watchlist")
+    suspend fun getWatch(): List<WatchItem>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWatch(item: WatchItem)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertWatchIfMissing(item: WatchItem)
+
+    @Query("DELETE FROM watchlist WHERE tmdbId = :tmdbId")
+    suspend fun deleteWatch(tmdbId: Long)
+
     @Insert
     suspend fun insertMovie(movie: Movie): Long
 
@@ -98,7 +132,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class], version = 2, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }
@@ -106,5 +140,16 @@ abstract class AppDatabase : RoomDatabase() {
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE movies ADD COLUMN tmdbId INTEGER")
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE movies ADD COLUMN country TEXT NOT NULL DEFAULT ''")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS watchlist (" +
+                "tmdbId INTEGER NOT NULL, title TEXT NOT NULL, year INTEGER, posterPath TEXT, " +
+                "addedDay INTEGER NOT NULL, PRIMARY KEY(tmdbId))",
+        )
     }
 }

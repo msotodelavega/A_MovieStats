@@ -13,11 +13,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.movistat.app.Movie
+import com.movistat.app.MovistatViewModel
+import com.movistat.app.Viewing
 import com.movistat.app.todayEpochDay
 
 /**
@@ -40,6 +44,9 @@ fun QuickAddSheet(
     onSave: (rating: Int, date: Long, medium: String) -> Unit,
     onFull: () -> Unit,
     onDismiss: () -> Unit,
+    /** null = no aplica (película manual); true/false = está o no en "Por ver". */
+    inWatchlist: Boolean? = null,
+    onToggleWatch: () -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rating by remember { mutableIntStateOf(0) }
@@ -66,8 +73,54 @@ fun QuickAddSheet(
             DateField("Fecha en que la vi", date, { date = it })
             MediumChips(medium) { medium = it }
             Button(onClick = { onSave(rating, date, medium) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
+            if (inWatchlist != null) {
+                OutlinedButton(onClick = onToggleWatch, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (inWatchlist) "Quitar de Por ver" else "Guardar en Por ver")
+                }
+            }
             TmdbLinkButton(movie.tmdbId, Modifier.fillMaxWidth())
             TextButton(onClick = onFull, modifier = Modifier.fillMaxWidth()) { Text("Editar todos los datos") }
         }
     }
+}
+
+/**
+ * Registro rápido conectado a la app: guarda la visualización (y la saca de "Por ver"),
+ * o guarda/quita la película de "Por ver". Lo usan el Catálogo y la pantalla "Por ver".
+ */
+@Composable
+fun MovieQuickAdd(
+    vm: MovistatViewModel,
+    movie: Movie,
+    onFull: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val feedback = LocalFeedback.current
+    val watch by vm.watchlist.collectAsStateWithLifecycle()
+    val tmdbId = movie.tmdbId
+    val inList = tmdbId?.let { id -> watch.any { it.tmdbId == id } }
+    QuickAddSheet(
+        movie = movie,
+        onSave = { rating, date, medium ->
+            vm.saveMovie(movie.copy(rating = rating), Viewing(movieId = 0, dateEpochDay = date, medium = medium)) { id ->
+                feedback.show("«${movie.title}» agregada a Mis películas", "Deshacer") { vm.deleteMovieById(id) }
+            }
+            onClose()
+        },
+        onFull = onFull,
+        onDismiss = onClose,
+        inWatchlist = inList,
+        onToggleWatch = {
+            if (tmdbId != null) {
+                if (inList == true) {
+                    vm.removeFromWatchlist(tmdbId)
+                    feedback.show("Quitada de Por ver")
+                } else {
+                    vm.addToWatchlist(movie, vm.draftRemotePoster)
+                    feedback.show("«${movie.title}» guardada en Por ver")
+                }
+            }
+            onClose()
+        },
+    )
 }

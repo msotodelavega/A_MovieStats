@@ -52,9 +52,14 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         _draft.value = null
     }
 
+    /** Ruta remota (TMDB) del póster de la película del borrador, para guardarla en "Por ver". */
+    var draftRemotePoster: String? = null
+        private set
+
     /** Descarga los datos completos de TMDB y el póster, y deja el borrador listo para el formulario. */
     suspend fun buildDraft(tmdbId: Long) {
         val d = Tmdb.details(_apiKey.value, tmdbId)
+        draftRemotePoster = d.posterPath
         val local = d.posterPath?.let { downloadPoster("${Tmdb.IMAGE_BASE}w500$it") }
         _draft.value = d.movie.copy(posterPath = local)
     }
@@ -83,9 +88,25 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Películas guardadas para ver más adelante. */
+    val watchlist: StateFlow<List<WatchItem>> =
+        dao.observeWatch().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun addToWatchlist(movie: Movie, remotePoster: String?) {
+        val id = movie.tmdbId ?: return
+        viewModelScope.launch {
+            dao.insertWatch(WatchItem(id, movie.title, movie.year, remotePoster, todayEpochDay()))
+        }
+    }
+
+    fun removeFromWatchlist(tmdbId: Long) {
+        viewModelScope.launch { dao.deleteWatch(tmdbId) }
+    }
+
     fun saveMovie(movie: Movie, firstViewing: Viewing?, onSaved: (Long) -> Unit) {
         viewModelScope.launch {
             val id = if (movie.id == 0L) {
+                movie.tmdbId?.let { dao.deleteWatch(it) } // ya la viste: sale de "Por ver"
                 dao.insertMovie(movie)
             } else {
                 dao.updateMovie(movie)
@@ -185,6 +206,72 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
             onDone(ok)
         }
     }
+
+    fun exportBackup(uri: Uri, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    Backup.export(getApplication(), dao, uri)
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            onDone(ok)
+        }
+    }
+
+    fun restoreBackup(uri: Uri, onDone: (RestoreResult?) -> Unit) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                try {
+                    Backup.restore(getApplication(), dao, uri)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            onDone(r)
+        }
+    }
+
+    /**
+     * Completa, una sola vez por película, los datos nuevos (país y reparto ampliado) de las
+     * películas que se registraron antes de que la app los guardara. No toca nada más.
+     */
+    fun backfillDetails() {
+        val key = _apiKey.value
+        if (key.isBlank() || backfilling) return
+        val done = prefs.getStringSet("backfilled_ids", emptySet()).orEmpty().toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.country.isBlank() && it.tmdbId.toString() !in done }
+        if (todo.isEmpty()) return
+        backfilling = true
+        viewModelScope.launch {
+            try {
+                for (m in todo) {
+                    try {
+                        val d = Tmdb.details(key, m.tmdbId!!).movie
+                        val current = dao.getMovies().firstOrNull { it.id == m.id } ?: continue
+                        val have = current.actors.splitTags()
+                        val extra = d.actors.splitTags().filter { n -> have.none { it.equals(n, ignoreCase = true) } }
+                        dao.updateMovie(
+                            current.copy(
+                                country = d.country,
+                                actors = (have + extra).joinToString(", "),
+                            ),
+                        )
+                        done += m.tmdbId.toString()
+                        prefs.edit().putStringSet("backfilled_ids", done).apply()
+                    } catch (e: TmdbException) {
+                        if (e.message?.contains("clave") == true) break // clave inválida: no insistir
+                    }
+                }
+            } finally {
+                backfilling = false
+            }
+        }
+    }
+
+    private var backfilling = false
 
     private fun csvCell(s: String): String = "\"" + s.replace("\"", "\"\"") + "\""
 }

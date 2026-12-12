@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
@@ -130,10 +131,12 @@ fun CatalogScreen(
     val s = vm.catalog
     val key by vm.apiKey.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val watch by vm.watchlist.collectAsStateWithLifecycle()
     val feedback = LocalFeedback.current
     val scope = rememberCoroutineScope()
 
     var showKeyDialog by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var sheetMovie by remember { mutableStateOf<Movie?>(null) }
@@ -289,8 +292,8 @@ fun CatalogScreen(
             TopAppBar(
                 title = { Text("Catálogo", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = { showKeyDialog = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Clave de TMDB")
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
                     }
                 },
             )
@@ -421,7 +424,7 @@ fun CatalogScreen(
                         }
                         items(s.results, key = { it.id }) { movie ->
                             val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
-                            MovieTile(movie, seen) { pick(movie) }
+                            MovieTile(movie, seen, watch.any { it.tmdbId == movie.id }) { pick(movie) }
                         }
                     }
                     if (s.page >= MAX_PAGES && !s.canMore) {
@@ -448,24 +451,21 @@ fun CatalogScreen(
     if (showKeyDialog) {
         KeyDialog(current = key, onSave = { vm.saveApiKey(it) }, onDismiss = { showKeyDialog = false })
     }
+    if (showSettings) {
+        SettingsSheet(vm, onKey = { showKeyDialog = true }, onDismiss = { showSettings = false })
+    }
     if (showFilters) {
         FiltersSheet(s) { showFilters = false }
     }
     sheetMovie?.let { m ->
-        QuickAddSheet(
+        MovieQuickAdd(
+            vm = vm,
             movie = m,
-            onSave = { rating, date, medium ->
-                vm.saveMovie(m.copy(rating = rating), Viewing(movieId = 0, dateEpochDay = date, medium = medium)) { id ->
-                    feedback.show("«${m.title}» agregada a Mis películas", "Deshacer") { vm.deleteMovieById(id) }
-                }
-                sheetMovie = null
-                vm.clearDraft()
-            },
             onFull = {
                 sheetMovie = null
                 onPicked()
             },
-            onDismiss = {
+            onClose = {
                 sheetMovie = null
                 vm.clearDraft()
             },
@@ -540,13 +540,26 @@ private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun MovieTile(item: TmdbItem, seen: Boolean, onClick: () -> Unit) {
+private fun MovieTile(item: TmdbItem, seen: Boolean, watching: Boolean, onClick: () -> Unit) {
     Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
             Poster(
                 item.posterPath?.let { "${Tmdb.IMAGE_BASE}w342$it" },
                 Modifier.fillMaxWidth().aspectRatio(2f / 3f),
             )
+            if (watching && !seen) {
+                Icon(
+                    Icons.Filled.Bookmark,
+                    contentDescription = "En Por ver",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .background(Color.White, CircleShape)
+                        .padding(2.dp),
+                )
+            }
             if (seen) {
                 Icon(
                     Icons.Filled.CheckCircle,

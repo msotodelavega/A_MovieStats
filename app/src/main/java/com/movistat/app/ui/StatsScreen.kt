@@ -166,6 +166,10 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                 )
             }
             item { BarSection("Actores más vistos", stats.actors.map(::countItem)) }
+            item { BarSection("Por década de estreno", stats.decades.map(::countItem), initialCount = 8) }
+            item { BarSection("Duración de las películas", stats.durations.map(::countItem)) }
+            item { BarSection("Países de producción", stats.countries.map(::countItem)) }
+            if (stats.releaseYears.isNotEmpty()) item { ReleaseYearsCard(stats.releaseYears) }
             item { BarSection("Lugares", stats.places.map(::countItem)) }
             item { BarSection("Dónde la veo", stats.mediums.map(::countItem)) }
         }
@@ -184,6 +188,32 @@ private fun Highlights(stats: Stats, year: Int?) {
             topDirector?.let { HighlightLine("Director más visto", "${it.name} (${it.count})") }
             topPeriod?.let {
                 HighlightLine(if (year == null) "Año con más películas" else "Mejor mes", "${it.first} (${it.second})")
+            }
+        }
+    }
+}
+
+/** Años de estreno mejor y peor calificados (si hay suficientes años, solo con 2+ películas). */
+@Composable
+private fun ReleaseYearsCard(years: List<RankItem>) {
+    val enough = years.filter { it.count >= 2 }
+    val pool = if (enough.size >= 3) enough else years
+    val sorted = pool.sortedWith(compareByDescending<RankItem> { it.avgRating ?: 0.0 }.thenByDescending { it.count })
+    val best = sorted.take(5)
+    val worst = sorted.reversed().take(3).filter { w -> best.none { it.name == w.name } }
+    fun item(r: RankItem) = BarItem(
+        r.name,
+        r.avgRating ?: 0.0,
+        "${f1(r.avgRating ?: 0.0)} ★",
+        "${r.count} " + if (r.count == 1) "película calificada" else "películas calificadas",
+    )
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle("Años de estreno mejor calificados")
+            BarList(best.map(::item))
+            if (worst.isNotEmpty()) {
+                SectionTitle("Años de estreno peor calificados")
+                BarList(worst.map(::item))
             }
         }
     }
