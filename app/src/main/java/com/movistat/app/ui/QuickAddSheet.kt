@@ -103,7 +103,7 @@ fun MovieQuickAdd(
         movie = movie,
         onSave = { rating, date, medium ->
             vm.saveMovie(movie.copy(rating = rating), Viewing(movieId = 0, dateEpochDay = date, medium = medium)) { id ->
-                feedback.show("«${movie.title}» agregada a Mis películas", "Deshacer") { vm.deleteMovieById(id) }
+                feedback.show("«${movie.title}» agregada a Mis películas", "Deshacer") { vm.undoSave(id) }
             }
             onClose()
         },

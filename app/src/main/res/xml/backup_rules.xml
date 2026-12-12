@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia automática de Google: la clave de TMDB no se incluye. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="movistat.xml" />
+</full-backup-content>

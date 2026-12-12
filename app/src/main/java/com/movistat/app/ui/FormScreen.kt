@@ -113,16 +113,19 @@ private fun MovieForm(
     var medium by remember { mutableStateOf("Cine") }
 
     var titleError by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { vm.importPoster(uri)?.let { posterPath = it } }
     }
 
     fun save() {
+        if (saving) return
         if (title.isBlank()) {
             titleError = true
             return
         }
+        saving = true
         val movie = initial.copy(
             title = title.trim(),
             year = year.toIntOrNull(),

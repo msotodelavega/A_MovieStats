@@ -132,7 +132,7 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                             nav.popBackStack()
                             vm.clearDraft()
                             if (id == 0L) {
-                                feedback.show("Agregada a Mis películas", "Deshacer") { vm.deleteMovieById(savedId) }
+                                feedback.show("Agregada a Mis películas", "Deshacer") { vm.undoSave(savedId) }
                             } else {
                                 feedback.show("Cambios guardados")
                             }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia automática de Google y transferencia entre dispositivos: la clave de TMDB no se incluye. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="movistat.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="movistat.xml" />
+    </device-transfer>
+</data-extraction-rules>

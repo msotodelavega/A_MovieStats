@@ -126,6 +126,7 @@ object Backup {
         val seenTmdb = existing.mapNotNull { it.tmdbId }.toMutableSet()
         val seenKeys = existing.map { it.title.trim().lowercase() to it.year }.toMutableSet()
 
+        val usedPosters = HashSet<String>()
         var added = 0
         var skipped = 0
         val movies = root.optJSONArray("movies") ?: JSONArray()
@@ -154,6 +155,7 @@ object Backup {
                 tmdbId = tmdb,
                 country = o.optString("country"),
             )
+            movie.posterPath?.let { usedPosters += it }
             val id = dao.insertMovie(movie)
             val vs = o.optJSONArray("viewings") ?: JSONArray()
             for (j in 0 until vs.length()) {
@@ -173,6 +175,9 @@ object Backup {
             seenKeys += key
             added++
         }
+
+        // Pósters de películas que ya existían (se omitieron): no dejar archivos sueltos.
+        restoredPosters.values.filter { it !in usedPosters }.forEach { File(it).delete() }
 
         var watchAdded = 0
         val wl = root.optJSONArray("watchlist") ?: JSONArray()

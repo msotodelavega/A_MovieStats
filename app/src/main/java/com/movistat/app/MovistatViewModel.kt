@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
@@ -103,17 +105,63 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteWatch(tmdbId) }
     }
 
+    /** Qué hizo el último guardado de cada película, para que "Deshacer" solo revierta eso. */
+    private class SaveRecord(val createdMovie: Boolean, val viewingId: Long?, val watch: WatchItem?)
+
+    private val saves = HashMap<Long, SaveRecord>()
+    private val saveLock = Mutex()
+
+    /**
+     * Guarda la película y su primera visualización. Si la película de TMDB ya está registrada
+     * no se duplica: solo se agrega la visualización (y un doble toque no repite nada).
+     */
     fun saveMovie(movie: Movie, firstViewing: Viewing?, onSaved: (Long) -> Unit) {
         viewModelScope.launch {
-            val id = if (movie.id == 0L) {
-                movie.tmdbId?.let { dao.deleteWatch(it) } // ya la viste: sale de "Por ver"
-                dao.insertMovie(movie)
-            } else {
-                dao.updateMovie(movie)
-                movie.id
+            saveLock.withLock {
+                var created = false
+                var watchRemoved: WatchItem? = null
+                val id = if (movie.id == 0L) {
+                    val tmdb = movie.tmdbId
+                    if (tmdb != null) {
+                        watchRemoved = dao.getWatch().firstOrNull { it.tmdbId == tmdb }
+                        dao.deleteWatch(tmdb) // ya la viste: sale de "Por ver"
+                    }
+                    val existing = tmdb?.let { t -> dao.getMovies().firstOrNull { it.tmdbId == t } }
+                    if (existing != null) {
+                        existing.id
+                    } else {
+                        created = true
+                        dao.insertMovie(movie)
+                    }
+                } else {
+                    dao.updateMovie(movie)
+                    movie.id
+                }
+                var viewingId: Long? = null
+                if (firstViewing != null) {
+                    val repeated = !created && dao.getViewings().any {
+                        it.movieId == id && it.dateEpochDay == firstViewing.dateEpochDay && it.medium == firstViewing.medium
+                    }
+                    if (!repeated) viewingId = dao.insertViewing(firstViewing.copy(movieId = id))
+                }
+                if (created || viewingId != null) saves[id] = SaveRecord(created, viewingId, watchRemoved)
+                onSaved(id)
             }
-            if (firstViewing != null) dao.insertViewing(firstViewing.copy(movieId = id))
-            onSaved(id)
+        }
+    }
+
+    /** Deshace el último guardado: borra la película si se creó, o solo la visualización agregada. */
+    fun undoSave(movieId: Long) {
+        viewModelScope.launch {
+            saveLock.withLock {
+                val r = saves.remove(movieId) ?: return@withLock
+                if (r.createdMovie) {
+                    dao.getMovies().firstOrNull { it.id == movieId }?.let { dao.deleteMovie(it) }
+                    r.watch?.let { dao.insertWatch(it) } // vuelve a "Por ver"
+                } else {
+                    r.viewingId?.let { vid -> dao.getViewings().firstOrNull { it.id == vid }?.let { dao.deleteViewing(it) } }
+                }
+            }
         }
     }
 
@@ -262,7 +310,14 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                         done += m.tmdbId.toString()
                         prefs.edit().putStringSet("backfilled_ids", done).apply()
                     } catch (e: TmdbException) {
-                        if (e.message?.contains("clave") == true) break // clave inválida: no insistir
+                        val msg = e.message.orEmpty()
+                        if (msg.contains("(404)")) {
+                            // La película ya no existe en TMDB: no volver a intentarlo.
+                            done += m.tmdbId.toString()
+                            prefs.edit().putStringSet("backfilled_ids", done).apply()
+                        } else {
+                            break // sin conexión, clave inválida o TMDB caído: se reintenta otro día
+                        }
                     }
                 }
             } finally {

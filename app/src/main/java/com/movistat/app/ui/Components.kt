@@ -66,6 +66,7 @@ import com.movistat.app.MEDIUMS
 import com.movistat.app.formatDay
 import com.movistat.app.ratingText
 import com.movistat.app.splitTags
+import com.movistat.app.todayEpochDay
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -261,7 +262,14 @@ fun DateField(
         Text("$label: ${formatDay(epochDay)}")
     }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = epochDay * DAY_MILLIS)
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = epochDay * DAY_MILLIS,
+            selectableDates = object : androidx.compose.material3.SelectableDates {
+                // No se puede registrar una película como vista en el futuro.
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayEpochDay() * DAY_MILLIS
+                override fun isSelectableYear(year: Int) = year <= java.time.LocalDate.now().year
+            },
+        )
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
