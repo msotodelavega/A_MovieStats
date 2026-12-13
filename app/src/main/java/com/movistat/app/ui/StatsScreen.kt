@@ -150,6 +150,22 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                     initialCount = 12,
                 )
             }
+            if (year == null) {
+                item {
+                    BarSection(
+                        "Meses del año (todos los años)",
+                        stats.monthOfYear.map { (label, count) -> BarItem(label, count.toDouble(), count.toString()) },
+                        initialCount = 12,
+                    )
+                }
+            }
+            item {
+                BarSection(
+                    "Días de la semana",
+                    stats.dayOfWeek.map { (label, count) -> BarItem(label, count.toDouble(), count.toString()) },
+                    initialCount = 7,
+                )
+            }
             item { HistogramCard(stats.ratingBuckets) }
             item {
                 ToggleBarSection(
@@ -188,6 +204,19 @@ private fun Highlights(stats: Stats, year: Int?) {
             topDirector?.let { HighlightLine("Director más visto", "${it.name} (${it.count})") }
             topPeriod?.let {
                 HighlightLine(if (year == null) "Año con más películas" else "Mejor mes", "${it.first} (${it.second})")
+            }
+            stats.dayOfWeek.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.let {
+                HighlightLine("Día favorito para ver cine", "${it.first} (${it.second})")
+            }
+            if (year == null) {
+                stats.monthOfYear.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.let {
+                    HighlightLine("Mes en que más ves", "${it.first} (${it.second})")
+                }
+            }
+            val weekend = stats.dayOfWeek.filter { it.first == "Sábado" || it.first == "Domingo" }.sumOf { it.second }
+            val total = stats.dayOfWeek.sumOf { it.second }
+            if (total > 0) {
+                HighlightLine("Fin de semana", "${weekend * 100 / total} % de tus visualizaciones")
             }
         }
     }
