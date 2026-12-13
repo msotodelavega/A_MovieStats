@@ -212,7 +212,7 @@ object Tmdb {
     private suspend fun get(key: String, path: String, params: Map<String, String>): JSONObject =
         withContext(Dispatchers.IO) {
             val bearer = key.startsWith("eyJ")
-            val all = params + ("language" to "es-ES") + if (bearer) emptyMap<String, String>() else mapOf("api_key" to key)
+            val all = params + ("language" to "es-MX") + if (bearer) emptyMap<String, String>() else mapOf("api_key" to key)
             val query = all.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
             val conn = URL("https://api.themoviedb.org/3$path?$query").openConnection() as HttpURLConnection
             try {

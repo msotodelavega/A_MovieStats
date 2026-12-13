@@ -534,6 +534,41 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var backfilling = false
+    private var retitling = false
+
+    /**
+     * Una sola vez por película: pone el título en español latinoamericano (es-MX), como lo trae TMDB ahora.
+     * No toca nada más. Si la película no existe en TMDB, se omite.
+     */
+    fun retitleLatam() {
+        val key = _apiKey.value
+        if (key.isBlank() || retitling) return
+        val done = prefs.getStringSet("titles_mx_ids", emptySet()).orEmpty().toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.tmdbId.toString() !in done }
+        if (todo.isEmpty()) return
+        retitling = true
+        viewModelScope.launch {
+            try {
+                var n = 0
+                for (m in todo) {
+                    try {
+                        val title = Tmdb.details(key, m.tmdbId!!).movie.title
+                        val current = dao.getMovies().firstOrNull { it.id == m.id }
+                        if (current != null && title.isNotBlank() && title != current.title) {
+                            dao.updateMovie(current.copy(title = title))
+                        }
+                        done += m.tmdbId.toString()
+                        if (++n % 20 == 0) prefs.edit().putStringSet("titles_mx_ids", done).apply()
+                    } catch (e: TmdbException) {
+                        if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
+                    }
+                }
+            } finally {
+                prefs.edit().putStringSet("titles_mx_ids", done).apply()
+                retitling = false
+            }
+        }
+    }
 
     private fun csvCell(s: String): String = "\"" + s.replace("\"", "\"\"") + "\""
 }
