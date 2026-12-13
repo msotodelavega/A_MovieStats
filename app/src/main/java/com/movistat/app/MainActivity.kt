@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Explore
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,6 +52,7 @@ import com.movistat.app.ui.FormScreen
 import com.movistat.app.ui.HomeScreen
 import com.movistat.app.ui.LocalFeedback
 import com.movistat.app.ui.MovistatTheme
+import com.movistat.app.ui.RecsScreen
 import com.movistat.app.ui.StatsScreen
 import com.movistat.app.ui.WatchScreen
 
@@ -102,6 +105,15 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                         onPicked = { nav.navigate("form/0") },
                         onManual = { vm.clearDraft(); nav.navigate("form/0") },
                         onOpenExisting = { id -> nav.navigate("detail/$id") },
+                        bottomBar = bottom,
+                    )
+                }
+                composable("recs") {
+                    RecsScreen(
+                        vm = vm,
+                        onFull = { nav.navigate("form/0") },
+                        onOpenExisting = { id -> nav.navigate("detail/$id") },
+                        onGoCatalog = { nav.goToTab("catalog") },
                         bottomBar = bottom,
                     )
                 }
@@ -158,34 +170,34 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
     }
 }
 
+private val TABS = listOf(
+    Triple("catalog", "Catálogo", Icons.Filled.Explore),
+    Triple("recs", "Para ti", Icons.Filled.AutoAwesome),
+    Triple("watch", "Por ver", Icons.Filled.Bookmark),
+    Triple("home", "Mis películas", Icons.Filled.Movie),
+    Triple("stats", "Estadísticas", Icons.Filled.BarChart),
+)
+
 @Composable
 private fun BottomBar(nav: NavHostController) {
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
     NavigationBar {
-        NavigationBarItem(
-            selected = current == "catalog",
-            onClick = { nav.goToTab("catalog") },
-            icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
-            label = { Text("Catálogo") },
-        )
-        NavigationBarItem(
-            selected = current == "watch",
-            onClick = { nav.goToTab("watch") },
-            icon = { Icon(Icons.Filled.Bookmark, contentDescription = null) },
-            label = { Text("Por ver") },
-        )
-        NavigationBarItem(
-            selected = current == "home",
-            onClick = { nav.goToTab("home") },
-            icon = { Icon(Icons.Filled.Movie, contentDescription = null) },
-            label = { Text("Mis películas") },
-        )
-        NavigationBarItem(
-            selected = current == "stats",
-            onClick = { nav.goToTab("stats") },
-            icon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
-            label = { Text("Estadísticas") },
-        )
+        TABS.forEach { (route, label, icon) ->
+            NavigationBarItem(
+                selected = current == route,
+                onClick = { nav.goToTab(route) },
+                icon = { Icon(icon, contentDescription = null) },
+                label = {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
     }
 }
 

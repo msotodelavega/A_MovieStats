@@ -95,6 +95,26 @@ object Tmdb {
         return items(get(key, "/discover/movie", p))
     }
 
+    /** Películas que TMDB recomienda a partir de otra (lo que vieron y valoraron quienes la vieron). */
+    suspend fun recommendations(key: String, id: Long): List<TmdbItem> =
+        items(get(key, "/movie/$id/recommendations", mapOf("page" to "1")))
+
+    /** Mejor valoradas que tengan todos estos géneros ([genres] separados por coma). */
+    suspend fun topRated(key: String, genres: String, page: Int): List<TmdbItem> =
+        items(
+            get(
+                key,
+                "/discover/movie",
+                mapOf(
+                    "with_genres" to genres,
+                    "sort_by" to "vote_average.desc",
+                    "vote_count.gte" to "500",
+                    "include_adult" to "false",
+                    "page" to page.toString(),
+                ),
+            ),
+        )
+
     suspend fun searchPeople(key: String, query: String): List<TmdbPerson> {
         val arr = get(key, "/search/person", mapOf("query" to query, "include_adult" to "false"))
             .optJSONArray("results") ?: return emptyList()

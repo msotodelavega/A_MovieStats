@@ -93,6 +93,66 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // ---- Recomendaciones ("Para ti") ----
+
+    data class RecsState(
+        val loading: Boolean = false,
+        val progress: String = "",
+        val items: List<Rec> = emptyList(),
+        val error: String? = null,
+        val loaded: Boolean = false,
+    )
+
+    private val _recs = MutableStateFlow(RecsState())
+    val recs: StateFlow<RecsState> = _recs
+    private var recsJob: kotlinx.coroutines.Job? = null
+    private var recRound = 0
+
+    private val _hiddenRecs = MutableStateFlow(
+        prefs.getStringSet("rec_hidden", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
+    )
+    val hiddenRecs: StateFlow<Set<Long>> = _hiddenRecs
+
+    /** Calcula las recomendaciones. Sin [force], solo la primera vez. */
+    fun loadRecs(force: Boolean = false) {
+        val list = entries.value ?: return
+        if (_apiKey.value.isBlank()) return
+        if (!force && (_recs.value.loaded || _recs.value.loading)) return
+        if (force) recRound++
+        recsJob?.cancel()
+        recsJob = viewModelScope.launch {
+            _recs.value = _recs.value.copy(loading = true, error = null, progress = "Analizando tus gustos…")
+            try {
+                val exclude = list.mapNotNull { it.movie.tmdbId }.toSet() +
+                    watchlist.value.map { it.tmdbId } + _hiddenRecs.value
+                val items = withContext(Dispatchers.Default) {
+                    Recommender.recommend(_apiKey.value, list, exclude, recRound) { p ->
+                        _recs.value = _recs.value.copy(progress = p)
+                    }
+                }
+                _recs.value = RecsState(items = items, loaded = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: TmdbException) {
+                _recs.value = _recs.value.copy(loading = false, error = e.message, loaded = true)
+            } catch (e: Exception) {
+                _recs.value = _recs.value.copy(loading = false, error = "No se pudieron calcular las recomendaciones.", loaded = true)
+            }
+        }
+    }
+
+    /** "No me interesa": no vuelve a recomendarse. */
+    fun hideRec(tmdbId: Long) {
+        val s = _hiddenRecs.value + tmdbId
+        _hiddenRecs.value = s
+        prefs.edit().putStringSet("rec_hidden", s.map { it.toString() }.toSet()).apply()
+    }
+
+    fun clearHiddenRecs() {
+        _hiddenRecs.value = emptySet()
+        prefs.edit().remove("rec_hidden").apply()
+    }
+
     /** Películas guardadas para ver más adelante. */
     val watchlist: StateFlow<List<WatchItem>> =
         dao.observeWatch().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
