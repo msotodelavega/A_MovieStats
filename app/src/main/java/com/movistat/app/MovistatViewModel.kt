@@ -278,12 +278,13 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Importa el historial de `movies_reviews.csv` (MoviesFad): por cada película pide sus datos
-     * completos a TMDB (géneros, director, reparto, duración, país, póster) y la guarda con su
-     * calificación y reseña. Las que ya están registradas se omiten, así que se puede repetir.
+     * Importa el historial de MoviesFad (`movies_watched.csv` y/o `movies_reviews.csv`, juntos o por
+     * separado). Cada película nueva se completa con TMDB (géneros, director, reparto, duración,
+     * país, póster). Si ya la importaste antes, solo se refrescan su fecha, medio, calificación y
+     * reseña. Las películas que registraste tú a mano no se tocan.
      */
-    fun importMoviesFad(uri: Uri) {
-        if (_import.value?.running == true) return
+    fun importMoviesFad(uris: List<Uri>) {
+        if (_import.value?.running == true || uris.isEmpty()) return
         val key = _apiKey.value
         if (key.isBlank()) {
             _import.value = ImportState(running = false, message = "Primero pega tu clave de TMDB (Catálogo → ajustes).")
@@ -291,37 +292,70 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         }
         _import.value = ImportState()
         importJob = viewModelScope.launch {
-            val rows = withContext(Dispatchers.IO) {
-                try { FadImport.read(getApplication(), uri) } catch (e: Exception) { null }
+            val items = withContext(Dispatchers.IO) {
+                try { FadImport.read(getApplication(), uris) } catch (e: Exception) { null }
             }
-            if (rows.isNullOrEmpty()) {
-                _import.value = ImportState(running = false, message = "El archivo no parece ser movies_reviews.csv de MoviesFad.")
+            if (items.isNullOrEmpty()) {
+                _import.value = ImportState(running = false, message = "Los archivos no parecen ser movies_watched.csv ni movies_reviews.csv de MoviesFad.")
                 return@launch
             }
-            val existing = dao.getMovies().mapNotNull { it.tmdbId }.toMutableSet()
-            _import.value = ImportState(total = rows.size)
+            val byTmdb = dao.getMovies().filter { it.tmdbId != null }.associateBy { it.tmdbId!! }.toMutableMap()
+            val viewingsOf = dao.getViewings().groupBy { it.movieId }.toMutableMap()
+            _import.value = ImportState(total = items.size, undated = items.count { it.day == 0L })
 
             val lock = Mutex()
             val permits = kotlinx.coroutines.sync.Semaphore(4)
             var abort: String? = null
 
-            suspend fun finishOne(add: Int = 0, skip: Int = 0, fail: Int = 0) {
+            fun noteFor(i: FadItem) = FAD_MARK + (i.approx?.let { " · fecha aproximada ($it)" } ?: "")
+
+            suspend fun finishOne(add: Int = 0, upd: Int = 0, skip: Int = 0, fail: Int = 0) {
                 _import.value = _import.value?.let {
-                    it.copy(done = it.done + 1, added = it.added + add, skipped = it.skipped + skip, failed = it.failed + fail)
+                    it.copy(
+                        done = it.done + 1, added = it.added + add, updated = it.updated + upd,
+                        skipped = it.skipped + skip, failed = it.failed + fail,
+                    )
                 }
             }
 
-            suspend fun process(row: FadRow) {
-                if (abort != null) return
-                if (lock.withLock { row.tmdbId in existing }) {
+            /** Película ya registrada: solo se refresca si vino de una importación anterior. */
+            suspend fun refresh(item: FadItem, movie: Movie) {
+                val mine = viewingsOf[movie.id].orEmpty().firstOrNull { it.notes.startsWith(FAD_MARK) }
+                if (mine == null) {
                     finishOne(skip = 1)
+                    return
+                }
+                var changed = false
+                val newView = mine.copy(dateEpochDay = item.day, medium = item.medium, place = item.place, notes = noteFor(item))
+                if (newView != mine) {
+                    dao.updateViewing(newView)
+                    viewingsOf[movie.id] = viewingsOf[movie.id].orEmpty().map { if (it.id == mine.id) newView else it }
+                    changed = true
+                }
+                val rating = FadImport.toRating(item.percent)
+                val newMovie = movie.copy(
+                    rating = if (movie.rating == 0 && rating > 0) rating else movie.rating,
+                    review = if (movie.review.isBlank() && item.review.isNotBlank()) item.review else movie.review,
+                )
+                if (newMovie != movie) {
+                    dao.updateMovie(newMovie)
+                    byTmdb[item.tmdbId] = newMovie
+                    changed = true
+                }
+                if (changed) finishOne(upd = 1) else finishOne(skip = 1)
+            }
+
+            suspend fun process(item: FadItem) {
+                if (abort != null) return
+                lock.withLock { byTmdb[item.tmdbId] }?.let { existing ->
+                    lock.withLock { refresh(item, existing) }
                     return
                 }
                 var attempt = 0
                 var details: TmdbDetails? = null
                 while (details == null) {
                     try {
-                        details = Tmdb.details(key, row.tmdbId)
+                        details = Tmdb.details(key, item.tmdbId)
                     } catch (e: TmdbException) {
                         val msg = e.message.orEmpty()
                         when {
@@ -334,33 +368,31 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val d = checkNotNull(details)
                 val movie = d.movie.copy(
-                    title = d.movie.title.ifBlank { row.name },
-                    rating = FadImport.toRating(row.percent),
-                    review = row.review,
+                    title = d.movie.title.ifBlank { item.name },
+                    rating = FadImport.toRating(item.percent),
+                    review = item.review,
                     posterPath = d.posterPath?.let { "${Tmdb.IMAGE_BASE}w500$it" },
                 )
                 lock.withLock {
-                    if (row.tmdbId in existing) {
-                        finishOne(skip = 1)
+                    val already = byTmdb[item.tmdbId]
+                    if (already != null) {
+                        refresh(item, already)
                     } else {
-                        dao.deleteWatch(row.tmdbId)
+                        dao.deleteWatch(item.tmdbId)
                         val id = dao.insertMovie(movie)
-                        dao.insertViewing(
-                            Viewing(
-                                movieId = id,
-                                dateEpochDay = row.day ?: todayEpochDay(),
-                                medium = "Otro",
-                                notes = "Importada de MoviesFad",
-                            ),
+                        val view = Viewing(
+                            movieId = id, dateEpochDay = item.day, medium = item.medium,
+                            place = item.place, notes = noteFor(item),
                         )
-                        existing += row.tmdbId
+                        view.copy(id = dao.insertViewing(view)).let { viewingsOf[id] = listOf(it) }
+                        byTmdb[item.tmdbId] = movie.copy(id = id)
                         finishOne(add = 1)
                     }
                 }
             }
 
             kotlinx.coroutines.coroutineScope {
-                rows.map { row -> async { permits.withPermit { process(row) } } }.awaitAll()
+                items.map { item -> async { permits.withPermit { process(item) } } }.awaitAll()
             }
             val s = _import.value ?: return@launch
             _import.value = s.copy(

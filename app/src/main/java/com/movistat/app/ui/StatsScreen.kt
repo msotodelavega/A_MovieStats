@@ -104,7 +104,7 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             return@Scaffold
         }
         val years = remember(list) {
-            list.flatMap { e -> e.viewings.map { yearOf(it.dateEpochDay) } }.distinct().sortedDescending()
+            list.flatMap { e -> e.viewings.filter { it.dateEpochDay != 0L }.map { yearOf(it.dateEpochDay) } }.distinct().sortedDescending()
         }
         val stats = remember(list, year) { computeStats(list, year) }
 
@@ -212,6 +212,9 @@ private fun Highlights(stats: Stats, year: Int?) {
                 stats.monthOfYear.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.let {
                     HighlightLine("Mes en que más ves", "${it.first} (${it.second})")
                 }
+            }
+            if (stats.undated > 0) {
+                HighlightLine("Sin fecha registrada", "${stats.undated} visualizaciones (fuera de los gráficos por tiempo)")
             }
             val weekend = stats.dayOfWeek.filter { it.first == "Sábado" || it.first == "Domingo" }.sumOf { it.second }
             val total = stats.dayOfWeek.sumOf { it.second }

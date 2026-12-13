@@ -23,6 +23,8 @@ data class Stats(
     /** Etiqueta -> cantidad de visualizaciones (meses del año elegido, o años si es "Todos"). */
     val timeline: List<Pair<String, Int>>,
     /** Visualizaciones por mes del año (Ene..Dic), sumando todos los años considerados. */
+    /** Visualizaciones sin fecha (no entran en los gráficos por tiempo). */
+    val undated: Int,
     val monthOfYear: List<Pair<String, Int>>,
     /** Visualizaciones por día de la semana (Lun..Dom). */
     val dayOfWeek: List<Pair<String, Int>>,
@@ -104,14 +106,16 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         val perMonth = pairs.groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
         MONTHS.mapIndexed { i, label -> label to (perMonth[i + 1] ?: 0) }
     } else {
-        pairs.groupingBy { yearOf(it.second.dateEpochDay) }
+        pairs.filter { it.second.dateEpochDay != 0L }
+            .groupingBy { yearOf(it.second.dateEpochDay) }
             .eachCount()
             .toSortedMap()
             .map { (y, c) -> y.toString() to c }
     }
 
-    val perMonthOfYear = pairs.groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
-    val perWeekday = pairs.groupingBy { java.time.LocalDate.ofEpochDay(it.second.dateEpochDay).dayOfWeek.value }.eachCount()
+    val dated = pairs.filter { it.second.dateEpochDay != 0L }
+    val perMonthOfYear = dated.groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
+    val perWeekday = dated.groupingBy { java.time.LocalDate.ofEpochDay(it.second.dateEpochDay).dayOfWeek.value }.eachCount()
 
     return Stats(
         movies = distinctMovies.size,
@@ -128,6 +132,7 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         durations = durations,
         releaseYears = releaseYears,
         timeline = timeline,
+        undated = pairs.size - dated.size,
         monthOfYear = MONTHS.mapIndexed { i, label -> label to (perMonthOfYear[i + 1] ?: 0) },
         dayOfWeek = WEEKDAYS.mapIndexed { i, label -> label to (perWeekday[i + 1] ?: 0) },
         ratingBuckets = buckets,

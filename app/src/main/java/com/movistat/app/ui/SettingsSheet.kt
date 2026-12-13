@@ -53,9 +53,9 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
         }
     }
 
-    val fadImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            vm.importMoviesFad(uri)
+    val fadImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            vm.importMoviesFad(uris)
             onDismiss()
         }
     }
@@ -79,8 +79,9 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
-                "Trae tus películas calificadas desde MoviesFad: elige el archivo movies_reviews.csv. " +
-                    "Necesita internet y la clave de TMDB; puede tardar unos minutos y se puede repetir sin duplicar.",
+                "Trae tu historial de MoviesFad. Elige a la vez movies_watched.csv (vistas, fechas y dónde) y " +
+                    "movies_reviews.csv (calificaciones y reseñas); también sirve con uno solo. Necesita internet y la " +
+                    "clave de TMDB; tarda unos minutos y se puede repetir sin duplicar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

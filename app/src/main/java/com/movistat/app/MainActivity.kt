@@ -210,12 +210,16 @@ private fun ImportDialog(state: ImportState, vm: MovistatViewModel) {
                     )
                 } else if (state.total > 0) {
                     Text("Importadas: ${state.added}")
-                    if (state.skipped > 0) Text("Ya estaban: ${state.skipped}")
+                    if (state.updated > 0) Text("Actualizadas: ${state.updated}")
+                    if (state.skipped > 0) Text("Sin cambios: ${state.skipped}")
                     if (state.failed > 0) Text("No se pudieron traer: ${state.failed}")
-                    Text(
-                        "La fecha de cada visualización es la de su registro en MoviesFad, no necesariamente la del día que la viste.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    if (state.undated > 0) {
+                        Text(
+                            "${state.undated} no traen fecha en MoviesFad: quedan como «Sin fecha» y no cuentan en las " +
+                                "estadísticas por mes o día. Puedes ponerles la fecha editando su visualización.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 state.message?.let { Text(it) }
             }

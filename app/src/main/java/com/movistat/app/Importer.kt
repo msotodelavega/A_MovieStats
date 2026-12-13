@@ -2,18 +2,21 @@ package com.movistat.app
 
 import android.content.Context
 import android.net.Uri
-import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDate
 
-/** Una fila de `movies_reviews.csv` (exportación de MoviesFad). */
-data class FadRow(
+/** Película del historial de MoviesFad ya combinada (vistas + reseñas). */
+data class FadItem(
     val tmdbId: Long,
     val name: String,
-    /** Calificación 0..100 (porcentaje). */
+    /** Calificación 0..100 (porcentaje), si hay reseña. */
     val percent: Int?,
     val review: String,
-    /** Día (epoch day) en que se registró la reseña, si viene. */
-    val day: Long?,
+    /** Día (epoch day) de la visualización; 0 = no se conoce. */
+    val day: Long,
+    /** "mes" o "año" si la fecha original era incompleta; null si es exacta o desconocida. */
+    val approx: String?,
+    val medium: String,
+    val place: String,
 )
 
 /** Progreso de una importación. [visible] = si se muestra el cuadro de avance. */
@@ -21,40 +24,97 @@ data class ImportState(
     val total: Int = 0,
     val done: Int = 0,
     val added: Int = 0,
+    val updated: Int = 0,
     val skipped: Int = 0,
     val failed: Int = 0,
+    val undated: Int = 0,
     val running: Boolean = true,
     val visible: Boolean = true,
     val message: String? = null,
 )
 
+/** Marca que llevan las visualizaciones creadas por la importación (para poder refrescarlas). */
+const val FAD_MARK = "Importada de MoviesFad"
+
 object FadImport {
-    /** Lee el CSV de reseñas de MoviesFad. Devuelve null si no tiene el formato esperado. */
-    fun read(context: Context, uri: Uri): List<FadRow>? {
-        val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            ?: return null
-        val table = parseCsv(text.removePrefix("﻿"))
-        if (table.isEmpty()) return null
-        val header = table[0].withIndex().associate { it.value.trim() to it.index }
-        val iId = header["movie.tmdbId"] ?: return null
-        val iName = header["movie.name"]
-        val iRating = header["review.rating"]
-        val iType = header["review.ratingType"]
-        val iReview = header["review.review"]
-        val iDate = header["review.addDate"]
-
-        fun cell(r: List<String>, i: Int?) = if (i != null && i < r.size) r[i].trim() else ""
-
-        return table.drop(1).mapNotNull { r ->
-            val id = cell(r, iId).toLongOrNull() ?: return@mapNotNull null
-            val raw = cell(r, iRating).toDoubleOrNull()
-            // Solo se interpretan porcentajes (0..100); otro tipo de escala se ignora.
-            val percent = if (raw != null && (iType == null || cell(r, iType).equals("PERCENTAGE", true))) raw.toInt() else null
-            val day = runCatching {
-                Instant.parse(cell(r, iDate)).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
-            }.getOrNull()
-            FadRow(id, cell(r, iName), percent, cell(r, iReview), day)
+    /**
+     * Lee `movies_watched.csv` y/o `movies_reviews.csv` (se reconocen por sus columnas) y los
+     * combina por id de TMDB. Devuelve null si ningún archivo tiene el formato esperado.
+     */
+    fun read(context: Context, uris: List<Uri>): List<FadItem>? {
+        val watched = LinkedHashMap<Long, Map<String, String>>()
+        val reviews = LinkedHashMap<Long, Map<String, String>>()
+        for (uri in uris) {
+            val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: continue
+            val table = parseCsv(text.removePrefix("﻿"))
+            if (table.isEmpty()) continue
+            val header = table[0].map { it.trim() }
+            val target = when {
+                "movie.tmdbId" in header && "watchedDate" in header -> watched
+                "movie.tmdbId" in header && "review.rating" in header -> reviews
+                else -> continue
+            }
+            val iId = header.indexOf("movie.tmdbId")
+            for (r in table.drop(1)) {
+                val id = r.getOrNull(iId)?.trim()?.toLongOrNull() ?: continue
+                target[id] = header.indices.associate { header[it] to r.getOrElse(it) { "" }.trim() }
+            }
         }
+        if (watched.isEmpty() && reviews.isEmpty()) return null
+
+        return (watched.keys + reviews.keys).map { id ->
+            val w = watched[id]
+            val r = reviews[id]
+            val (day, approx) = parseDate(w?.get("watchedDate").orEmpty())
+            val (medium, place) = mediumOf(w?.get("videoSource").orEmpty())
+            val raw = r?.get("review.rating")?.toDoubleOrNull()
+            val isPercent = r?.get("review.ratingType").let { it == null || it.isEmpty() || it.equals("PERCENTAGE", true) }
+            FadItem(
+                tmdbId = id,
+                name = w?.get("movie.name") ?: r?.get("movie.name").orEmpty(),
+                percent = if (raw != null && isPercent) raw.toInt() else null,
+                review = r?.get("review.review").orEmpty(),
+                day = day,
+                approx = approx,
+                medium = medium,
+                place = place,
+            )
+        }
+    }
+
+    private val FULL = Regex("""^(\d{4})-(\d{2})-(\d{2})""")
+    private val MONTH = Regex("""^(\d{4})-(\d{2})$""")
+    private val YEAR = Regex("""^(\d{4})$""")
+
+    /** "2019-10-10T04:00-05:00[America/Bogota]" -> día local; "2019-10" -> 1 oct (aprox. mes); "2006" -> 1 ene (aprox. año). */
+    fun parseDate(s: String): Pair<Long, String?> {
+        val t = s.trim()
+        return runCatching {
+            FULL.find(t)?.let { m ->
+                LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()).toEpochDay() to null
+            } ?: MONTH.matchEntire(t)?.let { m ->
+                LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), 1).toEpochDay() to "mes"
+            } ?: YEAR.matchEntire(t)?.let { m ->
+                LocalDate.of(m.groupValues[1].toInt(), 1, 1).toEpochDay() to "año"
+            } ?: (0L to null)
+        }.getOrDefault(0L to null)
+    }
+
+    /** Fuente de MoviesFad -> (medio de MoviStat, lugar). */
+    fun mediumOf(source: String): Pair<String, String> = when {
+        source == "cinema" -> "Cine" to ""
+        source == "tv" -> "Televisión" to ""
+        source == "physical" -> "Disco" to ""
+        source.startsWith("streaming/") -> "Streaming" to when (val s = source.removePrefix("streaming/")) {
+            "netflix" -> "Netflix"
+            "hbo_max" -> "HBO Max"
+            "amazon_video" -> "Prime Video"
+            "youtube" -> "YouTube"
+            "disney_plus" -> "Disney+"
+            "apple_tv" -> "Apple TV"
+            else -> s.split('_', '-').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+        }
+        else -> "Otro" to ""
     }
 
     /** 0..100 % -> 0..10 (cada punto es media estrella). 0 = sin calificar. */

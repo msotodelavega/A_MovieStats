@@ -20,7 +20,9 @@ fun String.splitTags(): List<String> =
 
 fun todayEpochDay(): Long = LocalDate.now().toEpochDay()
 
-fun formatDay(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(DAY_FORMAT)
+/** Día 0 = fecha desconocida (p. ej. películas importadas sin fecha). */
+fun formatDay(epochDay: Long): String =
+    if (epochDay == 0L) "Sin fecha" else LocalDate.ofEpochDay(epochDay).format(DAY_FORMAT)
 
 fun yearOf(epochDay: Long): Int = LocalDate.ofEpochDay(epochDay).year
 

@@ -263,7 +263,7 @@ fun DateField(
     }
     if (open) {
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = epochDay * DAY_MILLIS,
+            initialSelectedDateMillis = (if (epochDay == 0L) todayEpochDay() else epochDay) * DAY_MILLIS,
             selectableDates = object : androidx.compose.material3.SelectableDates {
                 // No se puede registrar una película como vista en el futuro.
                 override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayEpochDay() * DAY_MILLIS
