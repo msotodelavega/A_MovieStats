@@ -143,8 +143,9 @@ fun CatalogScreen(
 
     val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
     val genre = s.genreId
-    val filtersActive = year != null || genre != null
-    val activeCount = listOf(year != null, genre != null, s.mode != 0).count { it }
+    val region by vm.region.collectAsStateWithLifecycle()
+    val filtersActive = year != null || genre != null || s.providers.isNotEmpty()
+    val activeCount = listOf(year != null, genre != null, s.providers.isNotEmpty(), s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
 
     /** Resultado de pedir una "página lógica": ítems, última página de TMDB consumida y si quedan más. */
@@ -154,7 +155,7 @@ fun CatalogScreen(
         // Se leen los filtros actuales del estado (no los capturados al componer).
         val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
         val genre = s.genreId
-        val filtersActive = year != null || genre != null
+        val filtersActive = year != null || genre != null || s.providers.isNotEmpty()
         if (s.query.isNotBlank()) {
             // La búsqueda de TMDB no filtra por género: se filtra aquí y se piden
             // más páginas hasta reunir resultados suficientes.
@@ -171,7 +172,7 @@ fun CatalogScreen(
             return Fetched(acc, page, more)
         }
         val raw = when {
-            filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p)
+            filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p, s.providers, vm.region.value)
             else -> when (val kind = Tmdb.LISTS[s.tab].first) {
                 "all" -> Tmdb.discover(key, null, null, SORTS[s.sortIdx].first, p)
                 "recent" -> Tmdb.recent(key, p)
@@ -192,9 +193,9 @@ fun CatalogScreen(
     }
 
     // Carga de la primera página cuando cambia la búsqueda o los filtros.
-    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genreId, s.sortIdx, s.tab, s.person) {
+    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genreId, s.providers, region, s.sortIdx, s.tab, s.person) {
         if (key.isBlank()) return@LaunchedEffect
-        val sig = listOf(key, s.mode, s.query, s.yearText, s.genreId, s.sortIdx, s.tab, s.person?.id)
+        val sig = listOf(key, s.mode, s.query, s.yearText, s.genreId, s.providers, region, s.sortIdx, s.tab, s.person?.id)
         if (sig == s.loadedSig) return@LaunchedEffect
         if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
         s.generation++ // invalida cualquier "cargar más" en curso de la búsqueda anterior
@@ -376,6 +377,9 @@ fun CatalogScreen(
                                     ClosableChip(name) { s.genreId = null }
                                 }
                             }
+                            s.providers.forEach { id ->
+                                item { ClosableChip(s.providerNames[id] ?: "Plataforma") { s.providers = s.providers - id } }
+                            }
                         }
                     }
                 }
@@ -463,7 +467,7 @@ fun CatalogScreen(
         SettingsSheet(vm, onKey = { showKeyDialog = true }, onDismiss = { showSettings = false })
     }
     if (showFilters) {
-        FiltersSheet(s) { showFilters = false }
+        FiltersSheet(s, key, region, vm.regionLabel(region)) { showFilters = false }
     }
     sheetMovie?.let { m ->
         MovieQuickAdd(
@@ -495,7 +499,16 @@ private fun ClosableChip(label: String, onClose: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
+private fun FiltersSheet(s: CatalogState, key: String, region: String, regionName: String, onDismiss: () -> Unit) {
+    var platforms by remember(region) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
+    LaunchedEffect(key, region) {
+        if (key.isBlank()) return@LaunchedEffect
+        try {
+            platforms = Tmdb.providerList(key, region)
+            s.providerNames = s.providerNames + platforms.toMap()
+        } catch (e: TmdbException) {
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -528,6 +541,25 @@ private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
                 }
             }
 
+            SectionTitle("Plataforma (dónde verla en $regionName)")
+            if (platforms.isEmpty()) {
+                Text("Cargando plataformas…", style = MaterialTheme.typography.bodySmall)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    platforms.forEach { (id, name) ->
+                        FilterChip(
+                            selected = id in s.providers,
+                            onClick = { s.providers = if (id in s.providers) s.providers - id else s.providers + id },
+                            label = { Text(name) },
+                        )
+                    }
+                }
+                Text(
+                    "Solo incluida en la suscripción o gratis. No se aplica al buscar por texto; el país se cambia en Ajustes.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
             SectionTitle("Orden (al explorar por filtros o por persona)")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SORTS.forEachIndexed { i, o ->
@@ -537,7 +569,7 @@ private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { s.yearText = ""; s.genreId = null; s.sortIdx = 0 },
+                    onClick = { s.yearText = ""; s.genreId = null; s.providers = emptySet(); s.sortIdx = 0 },
                     modifier = Modifier.weight(1f),
                 ) { Text("Limpiar") }
                 Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Listo") }

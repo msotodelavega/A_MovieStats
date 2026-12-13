@@ -93,8 +93,16 @@ object Tmdb {
         )
 
     /** Explorar el catálogo por año y/o género. [sort] es un valor de sort_by de TMDB. */
-    suspend fun discover(key: String, year: Int?, genreId: Int?, sort: String, page: Int): List<TmdbItem> {
+    suspend fun discover(
+        key: String, year: Int?, genreId: Int?, sort: String, page: Int,
+        providers: Set<Int> = emptySet(), region: String = "CO",
+    ): List<TmdbItem> {
         val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
+        if (providers.isNotEmpty()) {
+            p["with_watch_providers"] = providers.joinToString("|")
+            p["watch_region"] = region
+            p["with_watch_monetization_types"] = "flatrate|free|ads"
+        }
         if (year != null) p["primary_release_year"] = year.toString()
         if (genreId != null) p["with_genres"] = genreId.toString()
         if (sort.startsWith("vote_average")) p["vote_count.gte"] = "300"
@@ -133,6 +141,17 @@ object Tmdb {
             return (0 until a.length()).map { a.getJSONObject(it).optString("provider_name") }.filter { it.isNotBlank() }
         }
         return Providers(country, names("flatrate"), names("free") + names("ads"), names("rent"), names("buy"))
+    }
+
+    /** Plataformas de streaming de un país, de la más popular a la menos. */
+    suspend fun providerList(key: String, region: String): List<Pair<Int, String>> {
+        val arr = get(key, "/watch/providers/movie", mapOf("watch_region" to region)).optJSONArray("results")
+            ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+            .sortedBy { it.optJSONObject("display_priorities")?.optInt(region, 999) ?: 999 }
+            .take(30)
+            .map { it.getInt("provider_id") to it.optString("provider_name") }
+            .filter { it.second.isNotBlank() }
     }
 
     suspend fun searchPeople(key: String, query: String): List<TmdbPerson> {

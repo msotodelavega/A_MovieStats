@@ -16,6 +16,9 @@ class CatalogState {
     var yearText by mutableStateOf("")
     var genreId by mutableStateOf<Int?>(null)
     var sortIdx by mutableIntStateOf(0)
+    /** Plataformas elegidas (ids de TMDB) y sus nombres. */
+    var providers by mutableStateOf<Set<Int>>(emptySet())
+    var providerNames by mutableStateOf<Map<Int, String>>(emptyMap())
     var tab by mutableIntStateOf(0) // 0 = Más recientes
 
     var people by mutableStateOf<List<TmdbPerson>>(emptyList())
