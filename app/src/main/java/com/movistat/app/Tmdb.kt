@@ -22,6 +22,8 @@ data class TmdbItem(
     val popularity: Double = 0.0,
     val rating: Double = 0.0,
     val votes: Int = 0,
+    val originalTitle: String = "",
+    val originalLanguage: String = "",
 )
 
 data class TmdbPerson(val id: Long, val name: String, val department: String, val profilePath: String?)
@@ -69,26 +71,24 @@ object Tmdb {
     suspend fun search(key: String, query: String, year: Int?, page: Int): List<TmdbItem> {
         val p = mutableMapOf("query" to query, "include_adult" to "false", "page" to page.toString())
         if (year != null) p["primary_release_year"] = year.toString()
-        return items(get(key, "/search/movie", p))
+        return fetchItems(key, "/search/movie", p)
     }
 
     suspend fun list(key: String, kind: String, page: Int): List<TmdbItem> =
-        items(get(key, "/movie/$kind", mapOf("page" to page.toString())))
+        fetchItems(key, "/movie/$kind", mapOf("page" to page.toString()))
 
     /** Estrenos ya publicados, del más nuevo al más antiguo (sin cortos). */
     suspend fun recent(key: String, page: Int): List<TmdbItem> =
-        items(
-            get(
-                key,
-                "/discover/movie",
-                mapOf(
-                    "sort_by" to "primary_release_date.desc",
-                    "primary_release_date.lte" to LocalDate.now().toString(),
-                    "with_runtime.gte" to "60",
-                    "vote_count.gte" to "3",
-                    "include_adult" to "false",
-                    "page" to page.toString(),
-                ),
+        fetchItems(
+            key,
+            "/discover/movie",
+            mapOf(
+                "sort_by" to "primary_release_date.desc",
+                "primary_release_date.lte" to LocalDate.now().toString(),
+                "with_runtime.gte" to "60",
+                "vote_count.gte" to "3",
+                "include_adult" to "false",
+                "page" to page.toString(),
             ),
         )
 
@@ -103,26 +103,24 @@ object Tmdb {
             p["vote_count.gte"] = "10"
             p["primary_release_date.lte"] = LocalDate.now().toString()
         }
-        return items(get(key, "/discover/movie", p))
+        return fetchItems(key, "/discover/movie", p)
     }
 
     /** Películas que TMDB recomienda a partir de otra (lo que vieron y valoraron quienes la vieron). */
     suspend fun recommendations(key: String, id: Long): List<TmdbItem> =
-        items(get(key, "/movie/$id/recommendations", mapOf("page" to "1")))
+        fetchItems(key, "/movie/$id/recommendations", mapOf("page" to "1"))
 
     /** Mejor valoradas que tengan todos estos géneros ([genres] separados por coma). */
     suspend fun topRated(key: String, genres: String, page: Int): List<TmdbItem> =
-        items(
-            get(
-                key,
-                "/discover/movie",
-                mapOf(
-                    "with_genres" to genres,
-                    "sort_by" to "vote_average.desc",
-                    "vote_count.gte" to "500",
-                    "include_adult" to "false",
-                    "page" to page.toString(),
-                ),
+        fetchItems(
+            key,
+            "/discover/movie",
+            mapOf(
+                "with_genres" to genres,
+                "sort_by" to "vote_average.desc",
+                "vote_count.gte" to "500",
+                "include_adult" to "false",
+                "page" to page.toString(),
             ),
         )
 
@@ -192,8 +190,18 @@ object Tmdb {
             }
         }
 
+        var title = j.optString("title")
+        val origLang = j.optString("original_language")
+        if (title == j.optString("original_title") && origLang.isNotBlank() && origLang != "es" && origLang != "en") {
+            // Sin traducción al español: el título en inglés, si existe.
+            try {
+                val en = get(key, "/movie/$id", emptyMap(), language = "en-US").optString("title")
+                if (en.isNotBlank()) title = en
+            } catch (e: TmdbException) {
+            }
+        }
         val movie = Movie(
-            title = j.optString("title"),
+            title = title,
             year = j.optString("release_date").take(4).toIntOrNull(),
             director = directors.joinToString(", "),
             genres = genres.filter { it.isNotBlank() }.joinToString(", "),
@@ -204,6 +212,31 @@ object Tmdb {
         )
         val poster = if (j.isNull("poster_path")) null else j.optString("poster_path")
         return TmdbDetails(movie, poster)
+    }
+
+    /** Letras que no son latinas (hindi, malayalam, coreano, árabe…). */
+    private fun nonLatin(t: String): Boolean = t.any { c ->
+        c.isLetter() && Character.UnicodeScript.of(c.code) !in setOf(Character.UnicodeScript.LATIN, Character.UnicodeScript.COMMON, Character.UnicodeScript.INHERITED)
+    }
+
+    /**
+     * Lista de películas con título en español latino; si TMDB no tiene traducción al español
+     * (el título queda igual al original, en otro idioma), usa el título en inglés si existe.
+     */
+    private suspend fun fetchItems(key: String, path: String, params: Map<String, String>): List<TmdbItem> {
+        val j = get(key, path, params)
+        val list = items(j)
+        val untranslated = list.filter { it.title == it.originalTitle && it.originalLanguage !in setOf("es", "en") && it.originalLanguage.isNotBlank() }
+        if (untranslated.isEmpty()) return list
+        val en = try {
+            items(get(key, path, params, language = "en-US")).associate { it.id to it.title }
+        } catch (e: TmdbException) {
+            return list
+        }
+        return list.map { it ->
+            val t = if (it in untranslated) en[it.id] else null
+            if (t != null && t.isNotBlank() && t != it.title) it.copy(title = t) else it
+        }
     }
 
     private fun parseItem(o: JSONObject): TmdbItem {
@@ -223,6 +256,8 @@ object Tmdb {
             popularity = o.optDouble("popularity", 0.0),
             rating = o.optDouble("vote_average", 0.0),
             votes = o.optInt("vote_count", 0),
+            originalTitle = o.optString("original_title"),
+            originalLanguage = o.optString("original_language"),
         )
     }
 
@@ -231,10 +266,10 @@ object Tmdb {
         return (0 until arr.length()).map { parseItem(arr.getJSONObject(it)) }
     }
 
-    private suspend fun get(key: String, path: String, params: Map<String, String>): JSONObject =
+    private suspend fun get(key: String, path: String, params: Map<String, String>, language: String = "es-MX"): JSONObject =
         withContext(Dispatchers.IO) {
             val bearer = key.startsWith("eyJ")
-            val all = params + ("language" to "es-MX") + if (bearer) emptyMap<String, String>() else mapOf("api_key" to key)
+            val all = params + ("language" to language) + if (bearer) emptyMap<String, String>() else mapOf("api_key" to key)
             val query = all.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
             val conn = URL("https://api.themoviedb.org/3$path?$query").openConnection() as HttpURLConnection
             try {
