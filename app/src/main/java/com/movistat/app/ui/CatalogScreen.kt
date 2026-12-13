@@ -320,9 +320,16 @@ fun CatalogScreen(
                         onValueChange = { s.query = it; if (s.mode != 0) s.person = null },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
-                            BadgedBox(badge = { if (activeCount > 0) Badge { Text(activeCount.toString()) } }) {
-                                IconButton(onClick = { showFilters = true }) {
-                                    Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (s.query.isNotEmpty()) {
+                                    IconButton(onClick = { s.query = ""; if (s.mode != 0) s.person = null }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Borrar el texto")
+                                    }
+                                }
+                                BadgedBox(badge = { if (activeCount > 0) Badge { Text(activeCount.toString()) } }) {
+                                    IconButton(onClick = { showFilters = true }) {
+                                        Icon(Icons.Filled.FilterList, contentDescription = "Filtros")
+                                    }
                                 }
                             }
                         },
