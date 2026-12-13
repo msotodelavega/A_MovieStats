@@ -25,7 +25,7 @@ import com.movistat.app.R
 import com.movistat.app.ratingText
 import java.io.File
 
-/** Tarjeta de 1080×1350 para compartir una película: póster, nota, reseña y el logo de MoviStats. */
+/** Tarjeta de 1080×1350 para compartir una película: póster, nota, reseña y el logo de MovieStats. */
 object ShareCard {
     private const val W = 1080
     private const val H = 1350
@@ -116,7 +116,7 @@ object ShareCard {
         logo?.setBounds(lx, ly, lx + ls, ly + ls)
         logo?.draw(c)
         val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 50f; color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
-        c.drawText("MoviStats", (lx + ls + 10).toFloat(), ly + ls / 2f + 18f, brand)
+        c.drawText("MovieStats", (lx + ls + 10).toFloat(), ly + ls / 2f + 18f, brand)
         return bmp
     }
 

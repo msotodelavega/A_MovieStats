@@ -1,4 +1,4 @@
-# MoviStats 1.2
+# MovieStats 1.2
 
 Diario personal de películas para Android: registra lo que ves, cuándo, dónde y con quién, califícalo y descubre tus estadísticas.
 

@@ -40,6 +40,6 @@ jobs:
           # 1.2.0 fue la ejecución n.º 78; cada publicación posterior sube el último número.
           V="1.2.$(( ${{ github.run_number }} - 78 ))"
           gh release create "v$V" MoviStats.apk \
-            --title "MoviStats $V" \
+            --title "MovieStats $V" \
             --notes "${{ github.event.head_commit.message }}" \
             --latest

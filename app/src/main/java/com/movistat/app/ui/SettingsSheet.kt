@@ -49,7 +49,7 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
             vm.restoreBackup(uri) { r ->
                 feedback.show(
                     when {
-                        r == null -> "No se pudo restaurar: el archivo no es una copia de MoviStats"
+                        r == null -> "No se pudo restaurar: el archivo no es una copia de MovieStats"
                         r.added == 0 && r.watchAdded == 0 -> "No había nada nuevo que restaurar (${r.skipped} ya estaban)"
                         else -> buildString {
                             append("Restauradas ${r.added} películas")
@@ -124,7 +124,7 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
-                onClick = { exporter.launch("MoviStats-copia-${LocalDate.now()}.zip") },
+                onClick = { exporter.launch("MovieStats-copia-${LocalDate.now()}.zip") },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Guardar copia de seguridad") }
             OutlinedButton(
@@ -187,7 +187,7 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                     )
                 }
                 Column {
-                    Text("MoviStats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("MovieStats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (version.isNotBlank()) Text("Versión $version", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "Tu diario de películas. Datos de películas y pósters: TMDB. Disponibilidad en plataformas: JustWatch.",

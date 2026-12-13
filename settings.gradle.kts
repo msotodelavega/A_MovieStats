@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MoviStats"
+rootProject.name = "MovieStats"
 include(":app")

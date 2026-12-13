@@ -215,7 +215,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                     val treeDoc = android.provider.DocumentsContract.buildDocumentUriUsingTree(
                         tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
                     )
-                    val name = "MoviStats-auto-${java.time.LocalDate.now()}-${System.currentTimeMillis() % 100000}.zip"
+                    val name = "MovieStats-auto-${java.time.LocalDate.now()}-${System.currentTimeMillis() % 100000}.zip"
                     val doc = android.provider.DocumentsContract.createDocument(cr, treeDoc, "application/zip", name)
                         ?: error("No se pudo crear el archivo")
                     Backup.export(ctx, dao, doc)
@@ -234,7 +234,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                     )?.use { c ->
                         while (c.moveToNext()) {
                             val n = c.getString(1).orEmpty()
-                            if (n.startsWith("MoviStats-auto-") && n.endsWith(".zip")) {
+                            if ((n.startsWith("MovieStats-auto-") || n.startsWith("MoviStats-auto-")) && n.endsWith(".zip")) {
                                 found += n to android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
                             }
                         }

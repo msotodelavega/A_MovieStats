@@ -83,7 +83,7 @@ fun YearSummarySheet(list: List<MovieEntry>, stats: Stats, year: Int?, onDismiss
             Button(
                 onClick = {
                     val text = buildString {
-                        append("🎬 ").append(s.title).append(" — MoviStats\n\n")
+                        append("🎬 ").append(s.title).append(" — MovieStats\n\n")
                         append(s.big.joinToString(" · ") { "${it.first} ${it.second}" }).append("\n")
                         s.lines.forEach { append("• ${it.first}: ${it.second}\n") }
                     }
