@@ -147,7 +147,7 @@ fun CatalogScreen(
     val genres = s.genres
     val region by vm.region.collectAsStateWithLifecycle()
     val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty()
-    val activeCount = listOf(year != null, genres.isNotEmpty(), s.providers.isNotEmpty(), s.mode != 0).count { it }
+    val activeCount = listOf(year != null, genres.isNotEmpty(), s.providers.isNotEmpty(), s.hideSeen, s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
     val seenIds = remember(entries) { entries.orEmpty().mapNotNull { it.movie.tmdbId }.toHashSet() }
     val shown = if (s.hideSeen) s.results.filter { it.id !in seenIds } else s.results
@@ -351,13 +351,6 @@ fun CatalogScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = s.hideSeen,
-                                onClick = { vm.setHideSeen(!s.hideSeen) },
-                                label = { Text("Ocultar vistas") },
-                            )
-                        }
                         if (browsing) {
                             Tmdb.LISTS.forEachIndexed { i, list ->
                                 item {
