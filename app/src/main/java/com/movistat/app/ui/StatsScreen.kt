@@ -216,12 +216,14 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
 private fun Highlights(stats: Stats, year: Int?) {
     val topGenre = stats.genres.firstOrNull()
     val topDirector = stats.directors.firstOrNull()
+    val topActor = stats.actors.firstOrNull()
     val topPeriod = stats.timeline.maxByOrNull { it.second }?.takeIf { it.second > 0 }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle("Lo más destacado")
             topGenre?.let { HighlightLine("Género más visto", "${it.name} (${it.count})") }
             topDirector?.let { HighlightLine("Director más visto", "${it.name} (${it.count})") }
+            topActor?.let { HighlightLine("Actor más visto", "${it.name} (${it.count})") }
             topPeriod?.let {
                 HighlightLine(if (year == null) "Año con más películas" else "Mejor mes", "${it.first} (${it.second})")
             }
