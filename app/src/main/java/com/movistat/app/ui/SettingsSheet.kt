@@ -39,7 +39,7 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
             vm.restoreBackup(uri) { r ->
                 feedback.show(
                     when {
-                        r == null -> "No se pudo restaurar: el archivo no es una copia de MoviStat"
+                        r == null -> "No se pudo restaurar: el archivo no es una copia de MoviStats"
                         r.added == 0 && r.watchAdded == 0 -> "No había nada nuevo que restaurar (${r.skipped} ya estaban)"
                         else -> buildString {
                             append("Restauradas ${r.added} películas")
@@ -103,7 +103,7 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
-                onClick = { exporter.launch("MoviStat-copia-${LocalDate.now()}.zip") },
+                onClick = { exporter.launch("MoviStats-copia-${LocalDate.now()}.zip") },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Guardar copia de seguridad") }
             OutlinedButton(

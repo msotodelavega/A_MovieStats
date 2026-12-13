@@ -1,4 +1,4 @@
-# MoviStat
+# MoviStats
 
 Diario personal de películas para Android: registra lo que ves, cuándo, dónde y con quién, califícalo y descubre tus estadísticas.
 
@@ -32,7 +32,7 @@ Requisitos: Android Studio (Ladybug o posterior) o JDK 17 + Android SDK 35.
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-El workflow de GitHub Actions (`.github/workflows/build.yml`) compila el APK en cada push a `main` y lo publica como *Release* (`MoviStat.apk`). Se puede instalar y actualizar con [Obtainium](https://obtainium.imranr.dev) apuntando a este repositorio.
+El workflow de GitHub Actions (`.github/workflows/build.yml`) compila el APK en cada push a `main` y lo publica como *Release* (`MoviStats.apk`). Se puede instalar y actualizar con [Obtainium](https://obtainium.imranr.dev) apuntando a este repositorio.
 
 ## Estructura
 

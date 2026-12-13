@@ -123,9 +123,9 @@ object Backup {
                 zip.closeEntry()
             }
         }
-        val text = json ?: error("El archivo no es una copia de MoviStat")
+        val text = json ?: error("El archivo no es una copia de MoviStats")
         val root = JSONObject(text)
-        if (root.optString("app") != "MoviStat") error("El archivo no es una copia de MoviStat")
+        if (root.optString("app") !in listOf("MoviStat", "MoviStats")) error("El archivo no es una copia de MoviStats")
 
         val existing = dao.getMovies()
         val seenTmdb = existing.mapNotNull { it.tmdbId }.toMutableSet()

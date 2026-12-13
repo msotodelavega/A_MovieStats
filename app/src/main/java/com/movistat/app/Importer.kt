@@ -100,7 +100,7 @@ object FadImport {
         }.getOrDefault(0L to 0)
     }
 
-    /** Fuente de MoviesFad -> (medio de MoviStat, lugar). */
+    /** Fuente de MoviesFad -> (medio de MoviStats, lugar). */
     fun mediumOf(source: String): Pair<String, String> = when {
         source == "cinema" -> "Cine" to ""
         source == "tv" -> "Televisión" to ""

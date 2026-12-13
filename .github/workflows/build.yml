@@ -36,8 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk MoviStat.apk
-          gh release create "v1.0.${{ github.run_number }}" MoviStat.apk \
-            --title "MoviStat 1.0.${{ github.run_number }}" \
+          cp app/build/outputs/apk/debug/app-debug.apk MoviStats.apk
+          gh release create "v1.0.${{ github.run_number }}" MoviStats.apk \
+            --title "MoviStats 1.0.${{ github.run_number }}" \
             --notes "${{ github.event.head_commit.message }}" \
             --latest
