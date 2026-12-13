@@ -41,7 +41,7 @@ import com.movistat.app.todayEpochDay
 @Composable
 fun QuickAddSheet(
     movie: Movie,
-    state: MovistatViewModel.QuickState,
+    quick: MovistatViewModel.QuickState,
     onSave: (rating: Int, date: Long, precision: Int, medium: String, place: String) -> Unit,
     onFull: () -> Unit,
     onDismiss: () -> Unit,
@@ -52,11 +52,11 @@ fun QuickAddSheet(
     extra: @Composable () -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var rating by state::rating
-    var date by state::date
-    var precision by state::precision
-    var medium by state::medium
-    var place by state::place
+    var rating by quick::rating
+    var date by quick::date
+    var precision by quick::precision
+    var medium by quick::medium
+    var place by quick::place
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
         Column(
@@ -108,7 +108,7 @@ fun MovieQuickAdd(
     val inList = tmdbId?.let { id -> watch.any { it.tmdbId == id } }
     QuickAddSheet(
         movie = movie,
-        state = vm.quickState(tmdbId ?: 0L),
+        quick = vm.quickState(tmdbId ?: 0L),
         onSave = { rating, date, precision, medium, place ->
             vm.clearQuickState(tmdbId ?: 0L)
             vm.saveMovie(
