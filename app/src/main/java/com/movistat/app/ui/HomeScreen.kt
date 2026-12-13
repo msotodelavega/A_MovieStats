@@ -1,6 +1,15 @@
 package com.movistat.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -194,9 +201,11 @@ fun HomeScreen(
                         Button(onClick = onAdd, modifier = Modifier.padding(top = 16.dp)) { Text("Ir al catálogo") }
                     }
                 }
-                else -> LazyColumn(
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(
                         rows,
@@ -206,6 +215,7 @@ fun HomeScreen(
                                 is FeedRow.Item -> "m${it.entry.movie.id}"
                             }
                         },
+                        span = { if (it is FeedRow.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
                     ) { row ->
                         when (row) {
                             is FeedRow.Header -> Text(
@@ -215,7 +225,7 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
-                            is FeedRow.Item -> MovieCard(
+                            is FeedRow.Item -> MovieTile(
                                 entry = row.entry,
                                 onClick = { onOpen(row.entry.movie.id) },
                                 onToggleFavorite = { vm.updateMovie(row.entry.movie.copy(favorite = !row.entry.movie.favorite)) },
@@ -228,63 +238,58 @@ fun HomeScreen(
     }
 }
 
+/** Igual que en el Catálogo: póster grande, título y año; encima la nota y el corazón de favorita. */
 @Composable
-private fun MovieCard(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: () -> Unit) {
+private fun MovieTile(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: () -> Unit) {
     val m = entry.movie
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(
-            Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 0.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Poster(m.posterPath, Modifier.width(46.dp).height(69.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box {
+            Poster(m.posterPath, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+            if (m.rating > 0) {
                 Text(
-                    m.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = listOfNotNull(m.year?.toString(), m.director.takeIf { it.isNotBlank() }).joinToString(" · ")
-                if (meta.isNotEmpty()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RatingBar(m.rating, starSize = 13.dp)
-                    if (m.rating > 0) {
-                        Text(
-                            " ${ratingText(m.rating)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                entry.viewings.firstOrNull()?.let { v ->
-                    val where = v.place.takeIf { it.isNotBlank() } ?: v.medium
-                    val times = if (entry.viewings.size > 1) " · ${entry.viewings.size} veces" else ""
-                    Text(
-                        "${formatViewing(v)} · $where$times",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    if (m.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
-                    tint = MaterialTheme.colorScheme.secondary,
+                    "★ ${ratingText(m.rating)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
+            Icon(
+                if (m.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
+                tint = if (m.favorite) Color(0xFFE53935) else Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(28.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                    .clickable(onClick = onToggleFavorite)
+                    .padding(4.dp),
+            )
+        }
+        Text(
+            m.title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val sub = entry.viewings.firstOrNull()?.let { v ->
+            val where = v.place.takeIf { it.isNotBlank() } ?: v.medium
+            "${formatViewing(v)} · $where"
+        } ?: m.year?.toString()
+        if (sub != null) {
+            Text(
+                sub,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
