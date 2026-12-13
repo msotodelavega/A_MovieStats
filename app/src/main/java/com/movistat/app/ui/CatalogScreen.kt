@@ -147,6 +147,8 @@ fun CatalogScreen(
     val filtersActive = year != null || genre != null || s.providers.isNotEmpty()
     val activeCount = listOf(year != null, genre != null, s.providers.isNotEmpty(), s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
+    val seenIds = remember(entries) { entries.orEmpty().mapNotNull { it.movie.tmdbId }.toHashSet() }
+    val shown = if (s.hideSeen) s.results.filter { it.id !in seenIds } else s.results
 
     /** Resultado de pedir una "página lógica": ítems, última página de TMDB consumida y si quedan más. */
     class Fetched(val items: List<TmdbItem>, val page: Int, val more: Boolean)
@@ -347,6 +349,13 @@ fun CatalogScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = s.hideSeen,
+                                onClick = { vm.setHideSeen(!s.hideSeen) },
+                                label = { Text("Ocultar vistas") },
+                            )
+                        }
                         if (browsing) {
                             Tmdb.LISTS.forEachIndexed { i, list ->
                                 item {
@@ -429,13 +438,13 @@ fun CatalogScreen(
                             }
                         }
                     } else {
-                        if (!s.loading && s.error == null && s.results.isEmpty()) {
+                        if (!s.loading && s.error == null && shown.isEmpty() && !s.canMore) {
                             item(span = FULL_WIDTH) {
                                 Text("Sin resultados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        items(s.results, key = { it.id }) { movie ->
-                            val seen = entries.orEmpty().any { it.movie.tmdbId == movie.id }
+                        items(shown, key = { it.id }) { movie ->
+                            val seen = movie.id in seenIds
                             MovieTile(movie, seen, watch.any { it.tmdbId == movie.id }) { pick(movie) }
                         }
                     }
@@ -467,7 +476,7 @@ fun CatalogScreen(
         SettingsSheet(vm, onKey = { showKeyDialog = true }, onDismiss = { showSettings = false })
     }
     if (showFilters) {
-        FiltersSheet(s, key, region, vm.regionLabel(region)) { showFilters = false }
+        FiltersSheet(s, key, region, vm.regionLabel(region), vm::setHideSeen) { showFilters = false }
     }
     sheetMovie?.let { m ->
         MovieQuickAdd(
@@ -499,7 +508,7 @@ private fun ClosableChip(label: String, onClose: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun FiltersSheet(s: CatalogState, key: String, region: String, regionName: String, onDismiss: () -> Unit) {
+private fun FiltersSheet(s: CatalogState, key: String, region: String, regionName: String, onHideSeen: (Boolean) -> Unit, onDismiss: () -> Unit) {
     var platforms by remember(region) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
     LaunchedEffect(key, region) {
         if (key.isBlank()) return@LaunchedEffect
@@ -559,6 +568,13 @@ private fun FiltersSheet(s: CatalogState, key: String, region: String, regionNam
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+
+            SectionTitle("Películas vistas")
+            FilterChip(
+                selected = s.hideSeen,
+                onClick = { onHideSeen(!s.hideSeen) },
+                label = { Text("Ocultar las que ya vi") },
+            )
 
             SectionTitle("Orden (al explorar por filtros o por persona)")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
