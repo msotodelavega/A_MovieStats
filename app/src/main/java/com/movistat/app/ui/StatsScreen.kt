@@ -191,7 +191,7 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                 ToggleBarSection(
                     "Directores",
                     "Más vistos" to stats.directors.map(::countItem),
-                    "Mejor calificados" to bestRated(stats.directors),
+                    "Mejor calificados (2+)" to bestRated(stats.directors, minCount = 2),
                 )
             }
             item {
