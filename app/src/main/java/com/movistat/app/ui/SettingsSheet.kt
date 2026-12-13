@@ -14,6 +14,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -162,6 +170,32 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Text("Acerca de", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val version = remember {
+                runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(
+                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { c -> android.widget.ImageView(c).apply { setImageResource(com.movistat.app.R.drawable.ic_launcher_foreground) } },
+                        modifier = Modifier.size(72.dp),
+                    )
+                }
+                Column {
+                    Text("MoviStats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (version.isNotBlank()) Text("Versión $version", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Tu diario de películas. Datos de películas y pósters: TMDB. Disponibilidad en plataformas: JustWatch.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
