@@ -98,18 +98,27 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Dónde verla ----
 
     /** País para las plataformas: el de la región del teléfono (por defecto Colombia). */
-    val region: String = java.util.Locale.getDefault().country.ifBlank { "CO" }
-    val regionName: String = java.util.Locale("", region).getDisplayCountry(java.util.Locale("es"))
-    private val providerCache = java.util.concurrent.ConcurrentHashMap<Long, Providers>()
-    private val noProviders = Providers(region, emptyList(), emptyList(), emptyList(), emptyList())
+    val regions = listOf("CO", "MX", "AR", "CL", "PE", "EC", "VE", "UY", "BO", "PY", "CR", "PA", "DO", "GT", "ES", "US")
+    fun regionLabel(code: String): String = java.util.Locale("", code).getDisplayCountry(java.util.Locale("es")).replaceFirstChar { it.uppercase() }
+
+    private val _region = MutableStateFlow(prefs.getString("region", "CO").orEmpty().ifBlank { "CO" })
+    val region: StateFlow<String> = _region
+    private val providerCache = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, Providers>()
+
+    fun setRegion(code: String) {
+        prefs.edit().putString("region", code).apply()
+        _region.value = code
+    }
 
     /** Plataformas de una película en tu país (con caché en memoria). null si no se pudo consultar. */
     suspend fun providersFor(tmdbId: Long): Providers? {
-        providerCache[tmdbId]?.let { return it }
+        val country = _region.value
+        providerCache[country to tmdbId]?.let { return it }
         val key = _apiKey.value
         if (key.isBlank()) return null
         return try {
-            (Tmdb.providers(key, tmdbId, region) ?: noProviders).also { providerCache[tmdbId] = it }
+            (Tmdb.providers(key, tmdbId, country) ?: Providers(country, emptyList(), emptyList(), emptyList(), emptyList()))
+                .also { providerCache[country to tmdbId] = it }
         } catch (e: TmdbException) {
             null
         }

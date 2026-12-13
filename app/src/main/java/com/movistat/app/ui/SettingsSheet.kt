@@ -79,6 +79,12 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 Text("Clave de TMDB")
             }
 
+            val region by vm.region.collectAsStateWithLifecycle()
+            DropdownChip(
+                label = "Dónde verla: ${vm.regionLabel(region)}",
+                options = vm.regions.map { vm.regionLabel(it) },
+            ) { vm.setRegion(vm.regions[it]) }
+
             Text(
                 "Importar historial",
                 style = MaterialTheme.typography.titleSmall,

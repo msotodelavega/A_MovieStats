@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -437,7 +438,8 @@ private fun YearField(year: Int, onYear: (Int) -> Unit) {
 @Composable
 fun ProvidersInfo(vm: com.movistat.app.MovistatViewModel, tmdbId: Long?, compact: Boolean = false) {
     if (tmdbId == null) return
-    val p by androidx.compose.runtime.produceState<com.movistat.app.Providers?>(null, tmdbId) {
+    val region by vm.region.collectAsStateWithLifecycle()
+    val p by androidx.compose.runtime.produceState<com.movistat.app.Providers?>(null, tmdbId, region) {
         value = vm.providersFor(tmdbId)
     }
     val info = p ?: return
@@ -459,7 +461,7 @@ fun ProvidersInfo(vm: com.movistat.app.MovistatViewModel, tmdbId: Long?, compact
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("Dónde verla (${vm.regionName})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Dónde verla (${vm.regionLabel(region)})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         if (!info.any) {
             Text(
                 "Sin datos de plataformas para tu país.",
