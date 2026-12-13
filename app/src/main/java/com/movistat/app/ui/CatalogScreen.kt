@@ -547,6 +547,19 @@ private fun MovieTile(item: TmdbItem, seen: Boolean, watching: Boolean, onClick:
                 item.posterPath?.let { "${Tmdb.IMAGE_BASE}w342$it" },
                 Modifier.fillMaxWidth().aspectRatio(2f / 3f),
             )
+            if (item.rating > 0 && item.votes > 0) {
+                Text(
+                    "★ " + String.format(java.util.Locale.US, "%.1f", item.rating),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
             if (watching && !seen) {
                 Icon(
                     Icons.Filled.Bookmark,
