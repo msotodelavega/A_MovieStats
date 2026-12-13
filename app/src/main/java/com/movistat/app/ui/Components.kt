@@ -299,6 +299,7 @@ fun MediumChips(selected: String, onSelect: (String) -> Unit) {
 }
 
 /** Plataformas de streaming: solo se muestran si el medio es Streaming. Se guardan en "lugar". */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlatformChips(medium: String, place: String, onPlace: (String) -> Unit) {
     if (medium != "Streaming") return
