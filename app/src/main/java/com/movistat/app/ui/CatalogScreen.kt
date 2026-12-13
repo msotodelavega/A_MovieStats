@@ -30,7 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
@@ -142,10 +144,10 @@ fun CatalogScreen(
     var sheetMovie by remember { mutableStateOf<Movie?>(if (vm.quickOpen) vm.draft.value else null) }
 
     val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
-    val genre = s.genreId
+    val genres = s.genres
     val region by vm.region.collectAsStateWithLifecycle()
-    val filtersActive = year != null || genre != null || s.providers.isNotEmpty()
-    val activeCount = listOf(year != null, genre != null, s.providers.isNotEmpty(), s.mode != 0).count { it }
+    val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty()
+    val activeCount = listOf(year != null, genres.isNotEmpty(), s.providers.isNotEmpty(), s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
     val seenIds = remember(entries) { entries.orEmpty().mapNotNull { it.movie.tmdbId }.toHashSet() }
     val shown = if (s.hideSeen) s.results.filter { it.id !in seenIds } else s.results
@@ -156,8 +158,8 @@ fun CatalogScreen(
     suspend fun fetchMovies(p: Int): Fetched {
         // Se leen los filtros actuales del estado (no los capturados al componer).
         val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
-        val genre = s.genreId
-        val filtersActive = year != null || genre != null || s.providers.isNotEmpty()
+        val genres = s.genres
+        val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty()
         if (s.query.isNotBlank()) {
             // La búsqueda de TMDB no filtra por género: se filtra aquí y se piden
             // más páginas hasta reunir resultados suficientes.
@@ -166,7 +168,7 @@ fun CatalogScreen(
             var more = true
             while (true) {
                 val raw = Tmdb.search(key, s.query.trim(), year, page)
-                acc += raw.filter { genre == null || it.genreIds.contains(genre) }
+                acc += raw.filter { it.genreIds.containsAll(genres) }
                 more = raw.size >= 20 && page < MAX_PAGES
                 if (!more || acc.size >= 12 || page - p >= 5) break
                 page++
@@ -174,9 +176,9 @@ fun CatalogScreen(
             return Fetched(acc, page, more)
         }
         val raw = when {
-            filtersActive -> Tmdb.discover(key, year, genre, SORTS[s.sortIdx].first, p, s.providers, vm.region.value)
+            filtersActive -> Tmdb.discover(key, year, genres, SORTS[s.sortIdx].first, p, s.providers, vm.region.value)
             else -> when (val kind = Tmdb.LISTS[s.tab].first) {
-                "all" -> Tmdb.discover(key, null, null, SORTS[s.sortIdx].first, p)
+                "all" -> Tmdb.discover(key, null, emptySet(), SORTS[s.sortIdx].first, p)
                 "recent" -> Tmdb.recent(key, p)
                 else -> Tmdb.list(key, kind, p)
             }
@@ -195,9 +197,9 @@ fun CatalogScreen(
     }
 
     // Carga de la primera página cuando cambia la búsqueda o los filtros.
-    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genreId, s.providers, region, s.sortIdx, s.tab, s.person) {
+    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, region, s.sortIdx, s.tab, s.person) {
         if (key.isBlank()) return@LaunchedEffect
-        val sig = listOf(key, s.mode, s.query, s.yearText, s.genreId, s.providers, region, s.sortIdx, s.tab, s.person?.id)
+        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, region, s.sortIdx, s.tab, s.person?.id)
         if (sig == s.loadedSig) return@LaunchedEffect
         if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
         s.generation++ // invalida cualquier "cargar más" en curso de la búsqueda anterior
@@ -220,7 +222,7 @@ fun CatalogScreen(
                     s.people = emptyList()
                     s.results = sortLocal(
                         Tmdb.personMovies(key, p.id, s.mode == 2)
-                            .filter { (year == null || it.year == year) && (genre == null || it.genreIds.contains(genre)) },
+                            .filter { (year == null || it.year == year) && it.genreIds.containsAll(genres) },
                         s.sortIdx,
                     )
                 }
@@ -380,10 +382,10 @@ fun CatalogScreen(
                                 item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.changeMode(0) } }
                             }
                             if (year != null) item { ClosableChip("Año $year") { s.yearText = "" } }
-                            if (genre != null) {
+                            genres.forEach { g ->
                                 item {
-                                    val name = Tmdb.GENRES.firstOrNull { it.id == genre }?.name ?: "Género"
-                                    ClosableChip(name) { s.genreId = null }
+                                    val name = Tmdb.GENRES.firstOrNull { it.id == g }?.name ?: "Género"
+                                    ClosableChip(name) { s.genres = s.genres - g }
                                 }
                             }
                             s.providers.forEach { id ->
@@ -496,6 +498,50 @@ fun CatalogScreen(
     }
 }
 
+/** Campo desplegable de un filtro: muestra el resumen y abre una lista (con casillas si [keepOpen]). */
+@Composable
+private fun SelectField(
+    title: String,
+    summary: String,
+    options: List<Pair<Int, String>>,
+    isSelected: (Int) -> Boolean,
+    keepOpen: Boolean,
+    onPick: (Int) -> Unit,
+    onClear: (() -> Unit)?,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(summary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onClear != null) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Quitar selección") },
+                    onClick = { onClear(); if (!keepOpen) open = false },
+                )
+            }
+            options.forEach { (id, name) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(name) },
+                    leadingIcon = if (keepOpen) {
+                        { androidx.compose.material3.Checkbox(checked = isSelected(id), onCheckedChange = null) }
+                    } else if (isSelected(id)) {
+                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    onClick = { onPick(id); if (!keepOpen) open = false },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ClosableChip(label: String, onClose: () -> Unit) {
     FilterChip(
@@ -525,67 +571,71 @@ private fun FiltersSheet(s: CatalogState, key: String, region: String, regionNam
         ) {
             Text("Filtros", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
-            SectionTitle("Buscar por")
+            Text("Buscar por", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MODES.forEachIndexed { i, m ->
                     FilterChip(selected = s.mode == i, onClick = { s.changeMode(i) }, label = { Text(m) })
                 }
             }
 
-            SectionTitle("Año")
-            val yearOptions = remember { (java.time.LocalDate.now().year + 1 downTo 1888).map { it.toString() } }
-            DropdownChip(
-                label = if (s.yearText.isBlank()) "Año: todos" else "Año: ${s.yearText}",
-                options = listOf("Todos") + yearOptions,
-            ) { i -> s.yearText = if (i == 0) "" else yearOptions[i - 1] }
-
-            SectionTitle("Género")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tmdb.GENRES.forEach { g ->
-                    FilterChip(
-                        selected = s.genreId == g.id,
-                        onClick = { s.genreId = if (s.genreId == g.id) null else g.id },
-                        label = { Text(g.name) },
-                    )
-                }
-            }
-
-            SectionTitle("Plataforma (dónde verla en $regionName)")
-            if (platforms.isEmpty()) {
-                Text("Cargando plataformas…", style = MaterialTheme.typography.bodySmall)
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    platforms.forEach { (id, name) ->
-                        FilterChip(
-                            selected = id in s.providers,
-                            onClick = { s.providers = if (id in s.providers) s.providers - id else s.providers + id },
-                            label = { Text(name) },
-                        )
-                    }
-                }
-                Text(
-                    "Solo incluida en la suscripción o gratis. No se aplica al buscar por texto; el país se cambia en Ajustes.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            SectionTitle("Películas vistas")
-            FilterChip(
-                selected = s.hideSeen,
-                onClick = { onHideSeen(!s.hideSeen) },
-                label = { Text("Ocultar las que ya vi") },
+            val yearOptions = remember { (java.time.LocalDate.now().year + 1 downTo 1888).map { it to it.toString() } }
+            SelectField(
+                title = "Año",
+                summary = if (s.yearText.isBlank()) "Todos" else s.yearText,
+                options = yearOptions,
+                isSelected = { it.toString() == s.yearText },
+                keepOpen = false,
+                onPick = { s.yearText = it.toString() },
+                onClear = { s.yearText = "" },
             )
 
-            SectionTitle("Orden (al explorar por filtros o por persona)")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SORTS.forEachIndexed { i, o ->
-                    FilterChip(selected = s.sortIdx == i, onClick = { s.sortIdx = i }, label = { Text(o.second) })
-                }
+            SelectField(
+                title = "Género (se piden todos los que elijas)",
+                summary = if (s.genres.isEmpty()) "Todos" else Tmdb.GENRES.filter { it.id in s.genres }.joinToString(", ") { it.name },
+                options = Tmdb.GENRES.map { it.id to it.name },
+                isSelected = { it in s.genres },
+                keepOpen = true,
+                onPick = { s.genres = if (it in s.genres) s.genres - it else s.genres + it },
+                onClear = { s.genres = emptySet() },
+            )
+
+            SelectField(
+                title = "Plataforma en $regionName (cualquiera de las que elijas)",
+                summary = when {
+                    s.providers.isNotEmpty() -> s.providers.joinToString(", ") { s.providerNames[it] ?: "…" }
+                    platforms.isEmpty() -> "Cargando…"
+                    else -> "Todas"
+                },
+                options = platforms,
+                isSelected = { it in s.providers },
+                keepOpen = true,
+                onPick = { s.providers = if (it in s.providers) s.providers - it else s.providers + it },
+                onClear = { s.providers = emptySet() },
+            )
+            Text(
+                "Plataforma: solo lo incluido en la suscripción o gratis; no se aplica al buscar por texto. El país se cambia en Ajustes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            SelectField(
+                title = "Orden (al explorar por filtros o por persona)",
+                summary = SORTS[s.sortIdx].second,
+                options = SORTS.mapIndexed { i, o -> i to o.second },
+                isSelected = { it == s.sortIdx },
+                keepOpen = false,
+                onPick = { s.sortIdx = it },
+                onClear = null,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ocultar las películas que ya vi", modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = s.hideSeen, onCheckedChange = { onHideSeen(it) })
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { s.yearText = ""; s.genreId = null; s.providers = emptySet(); s.sortIdx = 0 },
+                    onClick = { s.yearText = ""; s.genres = emptySet(); s.providers = emptySet(); s.sortIdx = 0 },
                     modifier = Modifier.weight(1f),
                 ) { Text("Limpiar") }
                 Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Listo") }

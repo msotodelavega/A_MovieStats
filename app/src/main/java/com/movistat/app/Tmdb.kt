@@ -99,7 +99,7 @@ object Tmdb {
 
     /** Explorar el catálogo por año y/o género. [sort] es un valor de sort_by de TMDB. */
     suspend fun discover(
-        key: String, year: Int?, genreId: Int?, sort: String, page: Int,
+        key: String, year: Int?, genres: Set<Int>, sort: String, page: Int,
         providers: Set<Int> = emptySet(), region: String = "CO",
     ): List<TmdbItem> {
         val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
@@ -109,7 +109,7 @@ object Tmdb {
             p["with_watch_monetization_types"] = "flatrate|free|ads"
         }
         if (year != null) p["primary_release_year"] = year.toString()
-        if (genreId != null) p["with_genres"] = genreId.toString()
+        if (genres.isNotEmpty()) p["with_genres"] = genres.joinToString(",")
         if (sort.startsWith("vote_average")) p["vote_count.gte"] = "300"
         if (sort.startsWith("title")) p["vote_count.gte"] = "1"
         if (sort.startsWith("primary_release_date")) {
