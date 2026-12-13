@@ -63,8 +63,8 @@ fun QuickAddSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Poster(movie.posterPath, Modifier.width(64.dp).height(96.dp))
@@ -77,7 +77,7 @@ fun QuickAddSheet(
                     Text("Marcar como vista", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            RatingInput(rating, onChange = { rating = it })
+            RatingInput(rating, onChange = { rating = it }, starSize = 36.dp)
             ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year, minute = minute, onMinute = { minute = it }, now = now, onNow = { now = it })
             MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
             PlatformChips(medium, place) { place = it }
@@ -85,12 +85,14 @@ fun QuickAddSheet(
             Button(onClick = { if (now) onSave(rating, todayEpochDay(), 0, medium, place, nowMinute())
                 else onSave(rating, date, precision, medium, place, if (precision == 0) minute else -1)
             }, modifier = Modifier.fillMaxWidth()) { Text(if (now) "Guardar como vista ahora" else "Guardar") }
-            if (inWatchlist != null) {
-                OutlinedButton(onClick = onToggleWatch, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (inWatchlist) "Quitar de Por ver" else "Guardar en Por ver")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (inWatchlist != null) {
+                    OutlinedButton(onClick = onToggleWatch, modifier = Modifier.weight(1f)) {
+                        Text(if (inWatchlist) "Quitar de Por ver" else "A Por ver", maxLines = 1)
+                    }
                 }
+                TmdbLinkButton(movie.tmdbId, Modifier.weight(1f), "Ficha en TMDB")
             }
-            TmdbLinkButton(movie.tmdbId, Modifier.fillMaxWidth())
             TextButton(onClick = onFull, modifier = Modifier.fillMaxWidth()) { Text("Editar todos los datos") }
         }
     }

@@ -351,7 +351,7 @@ private const val DAY_MILLIS = 86_400_000L
 
 /** Abre la ficha completa de la película en TMDB (reparto, equipo, tráilers, dónde verla…). */
 @androidx.compose.runtime.Composable
-fun TmdbLinkButton(tmdbId: Long?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+fun TmdbLinkButton(tmdbId: Long?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, label: String = "Ver ficha completa en TMDB") {
     if (tmdbId == null || tmdbId <= 0L) return
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.material3.OutlinedButton(
@@ -360,7 +360,7 @@ fun TmdbLinkButton(tmdbId: Long?, modifier: androidx.compose.ui.Modifier = andro
             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
         },
         modifier = modifier,
-    ) { androidx.compose.material3.Text("Ver ficha completa en TMDB") }
+    ) { androidx.compose.material3.Text(label, maxLines = 1) }
 }
 
 private val MONTH_NAMES = listOf(
