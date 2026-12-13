@@ -246,7 +246,7 @@ object Recommender {
         onProgress("Analizando temas…")
         val pre = rank(prof, cands.values.toList(), kwCache).take(90)
         if (prof.keywordAff.isNotEmpty()) {
-            pre.map { it.first.item.id }.filter { it !in kwCache }.map { id ->
+            pre.map { it.first.item.id }.filter { !kwCache.containsKey(it) }.map { id ->
                 async { call { Tmdb.keywords(key, id) }?.let { kwCache[id] = it } }
             }.awaitAll()
         }
