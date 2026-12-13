@@ -200,8 +200,16 @@ object Tmdb {
             } catch (e: TmdbException) {
             }
         }
+        val orig = j.optString("original_title")
+        var enTitle = ""
+        try {
+            enTitle = get(key, "/movie/$id", emptyMap(), language = "en-US").optString("title")
+        } catch (e: TmdbException) {
+        }
+        val alt = listOf(orig, enTitle).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" | ")
         val movie = Movie(
             title = title,
+            altTitle = alt,
             year = j.optString("release_date").take(4).toIntOrNull(),
             director = directors.joinToString(", "),
             genres = genres.filter { it.isNotBlank() }.joinToString(", "),

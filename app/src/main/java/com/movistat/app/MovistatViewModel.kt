@@ -654,8 +654,8 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     fun backfillDetails() {
         val key = _apiKey.value
         if (key.isBlank() || backfilling) return
-        val done = prefs.getStringSet("backfilled_ids", emptySet()).orEmpty().toMutableSet()
-        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.country.isBlank() && it.tmdbId.toString() !in done }
+        val done = prefs.getStringSet("backfilled_ids2", emptySet()).orEmpty().toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && (it.country.isBlank() || it.altTitle.isBlank()) && it.tmdbId.toString() !in done }
         if (todo.isEmpty()) return
         backfilling = true
         viewModelScope.launch {
@@ -668,18 +668,19 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                         val extra = d.actors.splitTags().filter { n -> have.none { it.equals(n, ignoreCase = true) } }
                         dao.updateMovie(
                             current.copy(
-                                country = d.country,
+                                country = d.country.ifBlank { current.country },
+                                altTitle = d.altTitle,
                                 actors = (have + extra).joinToString(", "),
                             ),
                         )
                         done += m.tmdbId.toString()
-                        prefs.edit().putStringSet("backfilled_ids", done).apply()
+                        prefs.edit().putStringSet("backfilled_ids2", done).apply()
                     } catch (e: TmdbException) {
                         val msg = e.message.orEmpty()
                         if (msg.contains("(404)")) {
                             // La película ya no existe en TMDB: no volver a intentarlo.
                             done += m.tmdbId.toString()
-                            prefs.edit().putStringSet("backfilled_ids", done).apply()
+                            prefs.edit().putStringSet("backfilled_ids2", done).apply()
                         } else {
                             break // sin conexión, clave inválida o TMDB caído: se reintenta otro día
                         }

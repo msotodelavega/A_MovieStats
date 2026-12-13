@@ -46,6 +46,7 @@ object Backup {
             o.put("favorite", m.favorite)
             m.tmdbId?.let { o.put("tmdbId", it) }
             o.put("country", m.country)
+            o.put("altTitle", m.altTitle)
             m.posterPath?.let { p ->
                 if (p.startsWith("http")) {
                     o.put("posterUrl", p)
@@ -161,6 +162,7 @@ object Backup {
                 favorite = o.optBoolean("favorite"),
                 tmdbId = tmdb,
                 country = o.optString("country"),
+                altTitle = o.optString("altTitle"),
             )
             movie.posterPath?.let { usedPosters += it }
             val id = dao.insertMovie(movie)
