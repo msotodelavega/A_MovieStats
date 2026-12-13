@@ -56,12 +56,15 @@ import com.movistat.app.MEDIUMS
 import com.movistat.app.MovieEntry
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.formatViewing
+import com.movistat.app.splitTags
 import com.movistat.app.ratingText
 import com.movistat.app.yearOf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Opciones del filtro de nota (en medias estrellas: 9 = 4.5★). */
+private val RATING_FILTERS = listOf("Todas" to 0, "★ 4.5 o más" to 9, "★ 4 o más" to 8, "★ 3 o más" to 6, "Sin calificar" to -1)
 private val SORTS = listOf("Recientes", "Mejor calificadas", "Título", "Año")
 private val MONTH_FORMAT = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("es"))
 
@@ -102,8 +105,19 @@ fun HomeScreen(
     var onlyFav by rememberSaveable { mutableStateOf(false) }
     var onlyThisYear by rememberSaveable { mutableStateOf(false) }
     var medium by rememberSaveable { mutableIntStateOf(0) }
+    var genre by rememberSaveable { mutableStateOf<String?>(null) }
+    var decade by rememberSaveable { mutableStateOf<Int?>(null) }
+    var minRating by rememberSaveable { mutableIntStateOf(0) }
 
-    val rows = remember(entries, query, sort, onlyFav, onlyThisYear, medium) {
+    val genreOptions = remember(entries) {
+        entries.orEmpty().flatMap { it.movie.genres.splitTags() }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }.map { it.key }
+    }
+    val decadeOptions = remember(entries) {
+        entries.orEmpty().mapNotNull { it.movie.year?.let { y -> y / 10 * 10 } }.distinct().sortedDescending()
+    }
+
+    val rows = remember(entries, query, sort, onlyFav, onlyThisYear, medium, genre, decade, minRating) {
         val q = query.trim()
         val thisYear = LocalDate.now().year
         val filtered = entries.orEmpty()
@@ -111,6 +125,15 @@ fun HomeScreen(
             .filter { !onlyFav || it.movie.favorite }
             .filter { !onlyThisYear || it.viewings.any { v -> yearOf(v.dateEpochDay) == thisYear } }
             .filter { medium == 0 || it.viewings.any { v -> v.medium == MEDIUMS[medium - 1] } }
+            .filter { genre == null || it.movie.genres.splitTags().contains(genre) }
+            .filter { decade == null || it.movie.year?.let { y -> y / 10 * 10 } == decade }
+            .filter {
+                when (minRating) {
+                    0 -> true
+                    -1 -> it.movie.rating == 0
+                    else -> it.movie.rating >= minRating
+                }
+            }
         val sorted = when (sort) {
             0 -> filtered.sortedByDescending { it.lastDay }
             1 -> filtered.sortedWith(
@@ -173,6 +196,28 @@ fun HomeScreen(
                         label = if (medium == 0) "Medio: todos" else "Medio: ${MEDIUMS[medium - 1]}",
                         options = listOf("Todos") + MEDIUMS,
                     ) { medium = it }
+                }
+                item {
+                    DropdownChip(
+                        label = genre?.let { "Género: $it" } ?: "Género: todos",
+                        options = listOf("Todos") + genreOptions,
+                    ) { genre = if (it == 0) null else genreOptions[it - 1] }
+                }
+                item {
+                    DropdownChip(
+                        label = decade?.let { "Década: ${it}s" } ?: "Década: todas",
+                        options = listOf("Todas") + decadeOptions.map { "${it}s" },
+                    ) { decade = if (it == 0) null else decadeOptions[it - 1] }
+                }
+                item {
+                    DropdownChip(
+                        label = when (minRating) {
+                            0 -> "Nota: todas"
+                            -1 -> "Sin calificar"
+                            else -> "Nota: ★ ${ratingText(minRating)}+"
+                        },
+                        options = RATING_FILTERS.map { it.first },
+                    ) { minRating = RATING_FILTERS[it].second }
                 }
             }
             when {

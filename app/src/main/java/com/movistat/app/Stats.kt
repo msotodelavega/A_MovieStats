@@ -11,6 +11,9 @@ data class Stats(
     val genres: List<RankItem>,
     val directors: List<RankItem>,
     val actors: List<RankItem>,
+    /** Plataformas de streaming (Netflix, HBO Max…). */
+    val platforms: List<RankItem>,
+    /** Lugares físicos (cines, casas…): vistas que no son de streaming. */
     val places: List<RankItem>,
     val mediums: List<RankItem>,
     val countries: List<RankItem>,
@@ -76,6 +79,9 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
             .map { (name, count) -> RankItem(name, count, null) }
             .sortedWith(compareByDescending<RankItem> { it.count }.thenBy { it.name })
 
+    fun isPlatform(v: Viewing): Boolean =
+        v.medium == "Streaming" || PLATFORMS.any { it.equals(v.place.trim(), ignoreCase = true) }
+
     val decades = rank { m -> listOfNotNull(m.year?.let { "${it / 10 * 10}s" }) }
         .sortedBy { it.name }
 
@@ -129,7 +135,8 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         genres = rank { it.genres.splitTags() },
         directors = rank { m -> m.director.splitTags() },
         actors = rank { it.actors.splitTags() },
-        places = rankViewings { it.place.trim() },
+        platforms = rankViewings { if (isPlatform(it)) it.place.trim() else "" },
+        places = rankViewings { if (isPlatform(it)) "" else it.place.trim() },
         mediums = rankViewings { it.medium },
         countries = rank { it.country.splitTags() },
         decades = decades,

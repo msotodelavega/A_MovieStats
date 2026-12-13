@@ -185,7 +185,8 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             item { BarSection("Duración de las películas", stats.durations.map(::countItem)) }
             item { BarSection("Países de producción", stats.countries.map(::countItem)) }
             if (stats.releaseYears.isNotEmpty()) item { ReleaseYearsCard(stats.releaseYears) }
-            item { BarSection("Lugares", stats.places.map(::countItem)) }
+            if (stats.platforms.isNotEmpty()) item { BarSection("Plataformas de streaming", stats.platforms.map(::countItem)) }
+            if (stats.places.isNotEmpty()) item { BarSection("Lugares", stats.places.map(::countItem)) }
             item { BarSection("Dónde la veo", stats.mediums.map(::countItem)) }
         }
     }
