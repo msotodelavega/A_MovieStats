@@ -114,12 +114,11 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { FilterChip(selected = year == null, onClick = { year = null }, label = { Text("Todos") }) }
-                    items(years) { y ->
-                        FilterChip(selected = year == y, onClick = { year = y }, label = { Text(y.toString()) })
-                    }
-                }
+                DropdownChip(
+                    label = if (year == null) "Año: todos" else "Año: $year",
+                    options = listOf("Todos los años") + years.map { it.toString() },
+                    onSelect = { i -> year = if (i == 0) null else years[i - 1] },
+                )
             }
             if (stats.viewings == 0) {
                 item {
