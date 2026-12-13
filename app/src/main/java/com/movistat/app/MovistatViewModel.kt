@@ -11,8 +11,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -252,6 +255,119 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             onDone(ok)
+        }
+    }
+
+    private val _import = MutableStateFlow<ImportState?>(null)
+
+    /** Avance de la importación desde MoviesFad (null = no hay ninguna). */
+    val importState: StateFlow<ImportState?> = _import
+    private var importJob: kotlinx.coroutines.Job? = null
+
+    fun hideImport() {
+        _import.value = _import.value?.copy(visible = false)
+    }
+
+    fun closeImport() {
+        _import.value = null
+    }
+
+    fun cancelImport() {
+        importJob?.cancel()
+        _import.value = _import.value?.copy(running = false, visible = true, message = "Importación cancelada. Lo ya importado se conserva; puedes volver a importar y continuará donde quedó.")
+    }
+
+    /**
+     * Importa el historial de `movies_reviews.csv` (MoviesFad): por cada película pide sus datos
+     * completos a TMDB (géneros, director, reparto, duración, país, póster) y la guarda con su
+     * calificación y reseña. Las que ya están registradas se omiten, así que se puede repetir.
+     */
+    fun importMoviesFad(uri: Uri) {
+        if (_import.value?.running == true) return
+        val key = _apiKey.value
+        if (key.isBlank()) {
+            _import.value = ImportState(running = false, message = "Primero pega tu clave de TMDB (Catálogo → ajustes).")
+            return
+        }
+        _import.value = ImportState()
+        importJob = viewModelScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                try { FadImport.read(getApplication(), uri) } catch (e: Exception) { null }
+            }
+            if (rows.isNullOrEmpty()) {
+                _import.value = ImportState(running = false, message = "El archivo no parece ser movies_reviews.csv de MoviesFad.")
+                return@launch
+            }
+            val existing = dao.getMovies().mapNotNull { it.tmdbId }.toMutableSet()
+            _import.value = ImportState(total = rows.size)
+
+            val lock = Mutex()
+            val permits = kotlinx.coroutines.sync.Semaphore(4)
+            var abort: String? = null
+
+            suspend fun finishOne(add: Int = 0, skip: Int = 0, fail: Int = 0) {
+                _import.value = _import.value?.let {
+                    it.copy(done = it.done + 1, added = it.added + add, skipped = it.skipped + skip, failed = it.failed + fail)
+                }
+            }
+
+            suspend fun process(row: FadRow) {
+                if (abort != null) return
+                if (lock.withLock { row.tmdbId in existing }) {
+                    finishOne(skip = 1)
+                    return
+                }
+                var attempt = 0
+                var details: TmdbDetails? = null
+                while (details == null) {
+                    try {
+                        details = Tmdb.details(key, row.tmdbId)
+                    } catch (e: TmdbException) {
+                        val msg = e.message.orEmpty()
+                        when {
+                            msg.contains("(404)") -> { finishOne(fail = 1); return }
+                            msg.contains("clave") || msg.contains("Sin conexión") -> { abort = msg; return }
+                            attempt++ < 4 -> kotlinx.coroutines.delay(1500L * attempt) // 429 u otro error pasajero
+                            else -> { finishOne(fail = 1); return }
+                        }
+                    }
+                }
+                val d = checkNotNull(details)
+                val movie = d.movie.copy(
+                    title = d.movie.title.ifBlank { row.name },
+                    rating = FadImport.toRating(row.percent),
+                    review = row.review,
+                    posterPath = d.posterPath?.let { "${Tmdb.IMAGE_BASE}w500$it" },
+                )
+                lock.withLock {
+                    if (row.tmdbId in existing) {
+                        finishOne(skip = 1)
+                    } else {
+                        dao.deleteWatch(row.tmdbId)
+                        val id = dao.insertMovie(movie)
+                        dao.insertViewing(
+                            Viewing(
+                                movieId = id,
+                                dateEpochDay = row.day ?: todayEpochDay(),
+                                medium = "Otro",
+                                notes = "Importada de MoviesFad",
+                            ),
+                        )
+                        existing += row.tmdbId
+                        finishOne(add = 1)
+                    }
+                }
+            }
+
+            kotlinx.coroutines.coroutineScope {
+                rows.map { row -> async { permits.withPermit { process(row) } } }.awaitAll()
+            }
+            val s = _import.value ?: return@launch
+            _import.value = s.copy(
+                running = false,
+                visible = true,
+                message = abort?.let { "Se detuvo: $it Lo ya importado se conserva; vuelve a importar para continuar." },
+            )
         }
     }
 

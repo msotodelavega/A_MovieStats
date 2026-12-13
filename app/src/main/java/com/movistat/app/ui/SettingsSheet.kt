@@ -53,6 +53,13 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
         }
     }
 
+    val fadImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            vm.importMoviesFad(uri)
+            onDismiss()
+        }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -64,6 +71,23 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
             OutlinedButton(onClick = { onDismiss(); onKey() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Clave de TMDB")
             }
+
+            Text(
+                "Importar historial",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                "Trae tus películas calificadas desde MoviesFad: elige el archivo movies_reviews.csv. " +
+                    "Necesita internet y la clave de TMDB; puede tardar unos minutos y se puede repetir sin duplicar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { fadImporter.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Importar desde MoviesFad (CSV)") }
 
             Text(
                 "Copia de seguridad",

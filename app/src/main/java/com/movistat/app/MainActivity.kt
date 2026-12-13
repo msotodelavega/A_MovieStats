@@ -4,7 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -13,7 +15,11 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SnackbarHost
@@ -83,8 +89,11 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
     val key = vm.apiKey.collectAsStateWithLifecycle().value
     LaunchedEffect(loaded, key) { if (loaded) vm.backfillDetails() }
 
+    val importState = vm.importState.collectAsStateWithLifecycle().value
+
     CompositionLocalProvider(LocalFeedback provides feedback) {
         Box(Modifier.fillMaxSize()) {
+            if (importState != null && importState.visible) ImportDialog(importState, vm)
             NavHost(nav, startDestination = "catalog") {
                 composable("catalog") {
                     CatalogScreen(
@@ -177,4 +186,48 @@ private fun BottomBar(nav: NavHostController) {
             label = { Text("Estadísticas") },
         )
     }
+}
+
+@Composable
+private fun ImportDialog(state: ImportState, vm: MovistatViewModel) {
+    AlertDialog(
+        onDismissRequest = { if (state.running) vm.hideImport() else vm.closeImport() },
+        title = { Text("Importando desde MoviesFad") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.running) {
+                    if (state.total == 0) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Leyendo el archivo…")
+                    } else {
+                        LinearProgressIndicator(progress = { state.done.toFloat() / state.total }, modifier = Modifier.fillMaxWidth())
+                        Text("${state.done} de ${state.total}")
+                    }
+                    Text(
+                        "Puedes seguir usando la app mientras termina; no la cierres del todo.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (state.total > 0) {
+                    Text("Importadas: ${state.added}")
+                    if (state.skipped > 0) Text("Ya estaban: ${state.skipped}")
+                    if (state.failed > 0) Text("No se pudieron traer: ${state.failed}")
+                    Text(
+                        "La fecha de cada visualización es la de su registro en MoviesFad, no necesariamente la del día que la viste.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                state.message?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            if (state.running) {
+                TextButton(onClick = { vm.hideImport() }) { Text("Seguir en segundo plano") }
+            } else {
+                TextButton(onClick = { vm.closeImport() }) { Text("Aceptar") }
+            }
+        },
+        dismissButton = {
+            if (state.running) TextButton(onClick = { vm.cancelImport() }) { Text("Cancelar") }
+        },
+    )
 }

@@ -47,6 +47,10 @@ object Backup {
             m.tmdbId?.let { o.put("tmdbId", it) }
             o.put("country", m.country)
             m.posterPath?.let { p ->
+                if (p.startsWith("http")) {
+                    o.put("posterUrl", p)
+                    return@let
+                }
                 val f = File(p)
                 if (f.exists()) {
                     posterFiles[f.name] = f
@@ -148,7 +152,8 @@ object Backup {
                 genres = o.optString("genres"),
                 actors = o.optString("actors"),
                 runtimeMin = if (o.has("runtimeMin")) o.optInt("runtimeMin") else null,
-                posterPath = o.optString("poster").takeIf { it.isNotEmpty() }?.let { restoredPosters[it] },
+                posterPath = o.optString("poster").takeIf { it.isNotEmpty() }?.let { restoredPosters[it] }
+                    ?: o.optString("posterUrl").takeIf { it.isNotEmpty() },
                 rating = o.optInt("rating"),
                 review = o.optString("review"),
                 favorite = o.optBoolean("favorite"),
