@@ -501,14 +501,11 @@ private fun FiltersSheet(s: CatalogState, onDismiss: () -> Unit) {
             }
 
             SectionTitle("Año")
-            OutlinedTextField(
-                value = s.yearText,
-                onValueChange = { s.yearText = it.filter(Char::isDigit).take(4) },
-                label = { Text("Año (4 dígitos)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(180.dp),
-            )
+            val yearOptions = remember { (java.time.LocalDate.now().year + 1 downTo 1888).map { it.toString() } }
+            DropdownChip(
+                label = if (s.yearText.isBlank()) "Año: todos" else "Año: ${s.yearText}",
+                options = listOf("Todos") + yearOptions,
+            ) { i -> s.yearText = if (i == 0) "" else yearOptions[i - 1] }
 
             SectionTitle("Género")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
