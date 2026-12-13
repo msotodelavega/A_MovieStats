@@ -196,7 +196,6 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             }
             item { BarSection("Actores más vistos", stats.actors.map(::countItem)) }
             item { BarSection("Por década de estreno", stats.decades.map(::countItem), initialCount = 8) }
-            item { BarSection("Duración de las películas", stats.durations.map(::countItem)) }
             item { BarSection("Países de producción", stats.countries.map(::countItem)) }
             if (stats.releaseYears.isNotEmpty()) item { ReleaseYearsCard(stats.releaseYears) }
             if (stats.platforms.isNotEmpty()) item { BarSection("Plataformas de streaming", stats.platforms.map(::countItem)) }
