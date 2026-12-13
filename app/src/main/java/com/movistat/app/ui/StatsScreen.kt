@@ -69,8 +69,8 @@ private fun countItem(r: RankItem) = BarItem(
     sub = r.avgRating?.let { "Calificación media ${f1(it)} ★" },
 )
 
-private fun bestRated(items: List<RankItem>): List<BarItem> =
-    items.mapNotNull { r -> r.avgRating?.let { avg -> r to avg } }
+private fun bestRated(items: List<RankItem>, minCount: Int = 1): List<BarItem> =
+    items.filter { it.count >= minCount }.mapNotNull { r -> r.avgRating?.let { avg -> r to avg } }
         .sortedWith(compareByDescending<Pair<RankItem, Double>> { it.second }.thenByDescending { it.first.count })
         .map { (r, avg) -> BarItem(r.name, avg, "${f1(avg)} ★", "${r.count} vistas") }
 
@@ -194,7 +194,14 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                     "Mejor calificados" to bestRated(stats.directors),
                 )
             }
-            item { BarSection("Actores más vistos", stats.actors.map(::countItem)) }
+            item {
+                // Con ~30 actores por película, uno con una sola película daría un 5 ★ engañoso: se piden 3 o más.
+                ToggleBarSection(
+                    "Actores",
+                    "Más vistos" to stats.actors.map(::countItem),
+                    "Mejor calificados (3+)" to bestRated(stats.actors, minCount = 3),
+                )
+            }
             item { BarSection("Por década de estreno", stats.decades.map(::countItem), initialCount = 8) }
             item { BarSection("Países de producción", stats.countries.map(::countItem)) }
             if (stats.releaseYears.isNotEmpty()) item { ReleaseYearsCard(stats.releaseYears) }
