@@ -264,7 +264,7 @@ private fun RecCard(r: Rec, inWatchlist: Boolean, onClick: () -> Unit, onHide: (
                 }
                 val meta = listOfNotNull(
                     it.year?.toString(),
-                    if (it.rating > 0) "TMDB " + String.format(Locale.US, "%.1f", it.rating) else null,
+                    if (it.rating > 0) "TMDB ★ " + String.format(Locale.US, "%.1f", it.rating / 2.0) else null,
                     r.genres.take(2).joinToString(", ").ifEmpty { null },
                 ).joinToString(" · ")
                 Text(

@@ -549,7 +549,7 @@ private fun MovieTile(item: TmdbItem, seen: Boolean, watching: Boolean, onClick:
             )
             if (item.rating > 0 && item.votes > 0) {
                 Text(
-                    "★ " + String.format(java.util.Locale.US, "%.1f", item.rating),
+                    "★ " + String.format(java.util.Locale.US, "%.1f", item.rating / 2.0),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
