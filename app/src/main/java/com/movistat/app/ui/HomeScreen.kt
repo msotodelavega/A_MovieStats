@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -156,11 +157,6 @@ fun HomeScreen(
                 items(SORTS.size) { i ->
                     FilterChip(selected = sort == i, onClick = { sort = i }, label = { Text(SORTS[i]) })
                 }
-            }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
                 item { FilterChip(selected = onlyFav, onClick = { onlyFav = !onlyFav }, label = { Text("Favoritas") }) }
                 item {
                     FilterChip(selected = onlyThisYear, onClick = { onlyThisYear = !onlyThisYear }, label = { Text("Este año") })
@@ -200,7 +196,7 @@ fun HomeScreen(
                 }
                 else -> LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(
                         rows,
@@ -236,26 +232,36 @@ fun HomeScreen(
 private fun MovieCard(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: () -> Unit) {
     val m = entry.movie
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Poster(m.posterPath, Modifier.width(64.dp).height(96.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Poster(m.posterPath, Modifier.width(46.dp).height(69.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     m.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val meta = listOfNotNull(m.year?.toString(), m.director.takeIf { it.isNotBlank() }).joinToString(" · ")
                 if (meta.isNotEmpty()) {
-                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RatingBar(m.rating, starSize = 16.dp)
+                    RatingBar(m.rating, starSize = 13.dp)
                     if (m.rating > 0) {
                         Text(
-                            "  ${ratingText(m.rating)}",
-                            style = MaterialTheme.typography.labelMedium,
+                            " ${ratingText(m.rating)}",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -272,7 +278,7 @@ private fun MovieCard(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: 
                     )
                 }
             }
-            IconButton(onClick = onToggleFavorite) {
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
                 Icon(
                     if (m.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
