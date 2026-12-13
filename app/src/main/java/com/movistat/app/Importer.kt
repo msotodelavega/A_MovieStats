@@ -107,11 +107,12 @@ object FadImport {
         source == "physical" -> "Disco" to ""
         source.startsWith("streaming/") -> "Streaming" to when (val s = source.removePrefix("streaming/")) {
             "netflix" -> "Netflix"
-            "hbo_max" -> "HBO Max"
+            "hbo_max", "hbo" -> "HBO Max"
             "amazon_video" -> "Prime Video"
             "youtube" -> "YouTube"
             "disney_plus" -> "Disney+"
-            "apple_tv" -> "Apple TV"
+            "apple_tv" -> "Apple TV+"
+            "movistar" -> "Movistar TV"
             else -> s.split('_', '-').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
         }
         else -> "Otro" to ""
