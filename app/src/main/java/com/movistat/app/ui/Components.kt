@@ -303,11 +303,29 @@ fun MediumChips(selected: String, onSelect: (String) -> Unit) {
 @Composable
 fun PlatformChips(medium: String, place: String, onPlace: (String) -> Unit) {
     if (medium != "Streaming") return
+    var other by remember { mutableStateOf(place.isNotBlank() && place !in PLATFORMS) }
     Text("Plataforma", style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PLATFORMS.forEach { p ->
-            FilterChip(selected = place == p, onClick = { onPlace(if (place == p) "" else p) }, label = { Text(p) })
+            FilterChip(
+                selected = !other && place == p,
+                onClick = { other = false; onPlace(if (place == p) "" else p) },
+                label = { Text(p) },
+            )
         }
+        FilterChip(
+            selected = other,
+            onClick = { other = !other; if (other && place in PLATFORMS) onPlace("") },
+            label = { Text("Otra…") },
+        )
+    }
+    if (other) {
+        OutlinedTextField(
+            place, { onPlace(it) },
+            label = { Text("¿Cuál plataforma?") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
