@@ -55,6 +55,7 @@ import com.movistat.app.Viewing
 import com.movistat.app.actorSuggestions
 import com.movistat.app.directorSuggestions
 import com.movistat.app.splitTags
+import com.movistat.app.nowMinute
 import com.movistat.app.todayEpochDay
 import kotlinx.coroutines.launch
 
@@ -114,6 +115,7 @@ private fun MovieForm(
     var date by rememberSaveable { mutableStateOf(todayEpochDay()) }
     var datePrecision by rememberSaveable { mutableStateOf(0) }
     var minute by rememberSaveable { mutableStateOf(-1) }
+    var now by rememberSaveable { mutableStateOf(true) }
     var medium by rememberSaveable { mutableStateOf("Cine") }
     var place by rememberSaveable { mutableStateOf("") }
 
@@ -145,9 +147,9 @@ private fun MovieForm(
         val viewing = if (isNew && addViewing) {
             Viewing(
                 movieId = 0,
-                dateEpochDay = date,
-                datePrecision = datePrecision,
-                minuteOfDay = if (datePrecision == 0) minute else -1,
+                dateEpochDay = if (now) todayEpochDay() else date,
+                datePrecision = if (now) 0 else datePrecision,
+                minuteOfDay = if (now) nowMinute() else if (datePrecision == 0) minute else -1,
                 medium = medium,
                 place = place,
             )
@@ -243,7 +245,7 @@ private fun MovieForm(
                 Switch(checked = addViewing, onCheckedChange = { addViewing = it })
             }
             if (addViewing) {
-                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p }, releaseYear = year.toIntOrNull(), minute = minute, onMinute = { minute = it })
+                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p }, releaseYear = year.toIntOrNull(), minute = minute, onMinute = { minute = it }, now = now, onNow = { now = it })
                 MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
                 PlatformChips(medium, place) { place = it }
             }

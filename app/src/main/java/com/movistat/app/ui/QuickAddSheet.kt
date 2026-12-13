@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.movistat.app.Movie
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.Viewing
+import com.movistat.app.nowMinute
 import com.movistat.app.todayEpochDay
 
 /**
@@ -56,6 +57,7 @@ fun QuickAddSheet(
     var date by quick::date
     var precision by quick::precision
     var minute by quick::minute
+    var now by quick::now
     var medium by quick::medium
     var place by quick::place
 
@@ -76,11 +78,13 @@ fun QuickAddSheet(
                 }
             }
             RatingInput(rating, onChange = { rating = it })
-            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year, minute = minute, onMinute = { minute = it })
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year, minute = minute, onMinute = { minute = it }, now = now, onNow = { now = it })
             MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
             PlatformChips(medium, place) { place = it }
             extra()
-            Button(onClick = { onSave(rating, date, precision, medium, place, if (precision == 0) minute else -1) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
+            Button(onClick = { if (now) onSave(rating, todayEpochDay(), 0, medium, place, nowMinute())
+                else onSave(rating, date, precision, medium, place, if (precision == 0) minute else -1)
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (now) "Guardar como vista ahora" else "Guardar") }
             if (inWatchlist != null) {
                 OutlinedButton(onClick = onToggleWatch, modifier = Modifier.fillMaxWidth()) {
                     Text(if (inWatchlist) "Quitar de Por ver" else "Guardar en Por ver")

@@ -28,6 +28,9 @@ fun formatDay(epochDay: Long): String =
 private val MONTH_YEAR_FORMAT = DateTimeFormatter.ofPattern("MMM yyyy", ES)
 
 /** Fecha de una visualización según su precisión: "12 dic 2026", "dic 2026", "2026" o "Sin fecha". */
+/** Hora actual en minutos desde medianoche. */
+fun nowMinute(): Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+
 fun formatMinute(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
 
 fun formatViewing(v: Viewing): String = when {

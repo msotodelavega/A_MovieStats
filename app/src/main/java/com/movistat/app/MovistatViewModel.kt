@@ -104,6 +104,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         var date by androidx.compose.runtime.mutableLongStateOf(todayEpochDay())
         var precision by androidx.compose.runtime.mutableIntStateOf(0)
         var minute by androidx.compose.runtime.mutableIntStateOf(-1)
+        var now by androidx.compose.runtime.mutableStateOf(true)
         var medium by androidx.compose.runtime.mutableStateOf("Cine")
         var place by androidx.compose.runtime.mutableStateOf("")
     }

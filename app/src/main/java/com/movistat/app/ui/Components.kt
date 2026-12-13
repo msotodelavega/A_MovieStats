@@ -385,6 +385,9 @@ fun ViewDateInput(
     /** Hora opcional (minutos desde medianoche, -1 = sin hora); solo con día exacto. */
     minute: Int = -1,
     onMinute: ((Int) -> Unit)? = null,
+    /** Opción "Ahora" (la fecha y hora del momento de guardar). Si [onNow] es null no se ofrece. */
+    now: Boolean = false,
+    onNow: ((Boolean) -> Unit)? = null,
 ) {
     val today = java.time.LocalDate.now()
     val base = if (epochDay == 0L) today else java.time.LocalDate.ofEpochDay(epochDay)
@@ -392,10 +395,14 @@ fun ViewDateInput(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onNow != null) {
+                FilterChip(selected = now, onClick = { onNow(true) }, label = { Text("Ahora") })
+            }
             listOf("Día exacto", "Mes y año", "Solo el año").forEachIndexed { p, text ->
                 FilterChip(
-                    selected = precision == p,
+                    selected = !now && precision == p,
                     onClick = {
+                        onNow?.invoke(false)
                         val d = when (p) {
                             0 -> base
                             1 -> base.withDayOfMonth(1)
@@ -408,11 +415,19 @@ fun ViewDateInput(
             }
             if (releaseYear != null && releaseYear <= today.year) {
                 FilterChip(
-                    selected = precision == 2 && base.year == releaseYear,
-                    onClick = { onChange(clamp(java.time.LocalDate.of(releaseYear, 1, 1)).toEpochDay(), 2) },
+                    selected = !now && precision == 2 && base.year == releaseYear,
+                    onClick = { onNow?.invoke(false); onChange(clamp(java.time.LocalDate.of(releaseYear, 1, 1)).toEpochDay(), 2) },
                     label = { Text("Año de estreno ($releaseYear)") },
                 )
             }
+        }
+        if (now) {
+            Text(
+                "Se guardará con la fecha y la hora de este momento.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
         }
         when (precision) {
             0 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
