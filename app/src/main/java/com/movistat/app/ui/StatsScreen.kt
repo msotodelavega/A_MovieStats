@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +80,7 @@ private fun bestRated(items: List<RankItem>, minCount: Int = 1): List<BarItem> =
 fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showSummary by rememberSaveable { mutableStateOf(false) }
     val feedback = LocalFeedback.current
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -94,6 +96,9 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             TopAppBar(
                 title = { Text("Estadísticas", fontWeight = FontWeight.Bold) },
                 actions = {
+                    IconButton(onClick = { showSummary = true }) {
+                        Icon(Icons.Filled.EmojiEvents, contentDescription = "Resumen para compartir")
+                    }
                     IconButton(onClick = { exporter.launch("movistat.csv") }) {
                         Icon(Icons.Filled.Share, contentDescription = "Exportar a CSV")
                     }
@@ -121,6 +126,8 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
         }
+
+        if (showSummary) YearSummarySheet(list, stats, year) { showSummary = false }
 
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
