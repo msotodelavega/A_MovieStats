@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -91,7 +93,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
             movies.map { m ->
                 MovieEntry(m, byMovie[m.id].orEmpty().sortedByDescending { it.dateEpochDay })
             }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // ---- Recomendaciones ("Para ti") ----
 
@@ -549,22 +551,31 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         retitling = true
         viewModelScope.launch {
             try {
-                var n = 0
+                val byId = dao.getMovies().associateBy { it.id }
+                val pending = ArrayList<Movie>()
+                suspend fun flush() {
+                    if (pending.isEmpty()) return
+                    // Un solo guardado por lote: así la app no se recalcula por cada película.
+                    (getApplication<Application>() as MovistatApp).db.withTransaction {
+                        pending.forEach { dao.updateMovie(it) }
+                    }
+                    pending.clear()
+                    prefs.edit().putStringSet("titles_mx_ids", done.toSet()).apply()
+                }
                 for (m in todo) {
                     try {
                         val title = Tmdb.details(key, m.tmdbId!!).movie.title
-                        val current = dao.getMovies().firstOrNull { it.id == m.id }
-                        if (current != null && title.isNotBlank() && title != current.title) {
-                            dao.updateMovie(current.copy(title = title))
-                        }
+                        val current = byId[m.id]
+                        if (current != null && title.isNotBlank() && title != current.title) pending += current.copy(title = title)
                         done += m.tmdbId.toString()
-                        if (++n % 20 == 0) prefs.edit().putStringSet("titles_mx_ids", done).apply()
+                        if (pending.size >= 50) flush()
                     } catch (e: TmdbException) {
                         if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
                     }
                 }
+                flush()
+                prefs.edit().putStringSet("titles_mx_ids", done.toSet()).apply()
             } finally {
-                prefs.edit().putStringSet("titles_mx_ids", done).apply()
                 retitling = false
             }
         }

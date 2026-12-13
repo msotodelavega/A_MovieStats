@@ -31,6 +31,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,7 +110,17 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
         val years = remember(list) {
             list.flatMap { e -> e.viewings.filter { it.dateEpochDay != 0L }.map { yearOf(it.dateEpochDay) } }.distinct().sortedDescending()
         }
-        val stats = remember(list, year) { computeStats(list, year) }
+        // Se calcula fuera del hilo principal y tras una breve pausa, para que los cambios en segundo plano
+        // (actualización de títulos, etc.) no la recalculen una y otra vez. Mientras tanto se ve el último resultado.
+        val computed by produceState<Stats?>(null, list, year) {
+            delay(200)
+            value = withContext(Dispatchers.Default) { computeStats(list, year) }
+        }
+        val stats = computed
+        if (stats == null) {
+            Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Scaffold
+        }
 
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
