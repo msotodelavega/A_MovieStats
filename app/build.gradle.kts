@@ -16,7 +16,8 @@ android {
         // En CI se pasa -PbuildNumber=<n° de ejecución>: cada versión sube y se instala encima.
         val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
         versionCode = buildNumber
-        versionName = "1.2.$buildNumber"
+        // 1.2.0 fue la ejecución n.º 78 de CI; el último número sube con cada publicación.
+        versionName = "1.2.${(buildNumber - 78).coerceAtLeast(0)}"
     }
 
     // Llave de depuración fija: así cada APK nuevo se instala encima del anterior.
