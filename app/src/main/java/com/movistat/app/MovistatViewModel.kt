@@ -651,11 +651,30 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
      * Completa, una sola vez por película, los datos nuevos (país y reparto ampliado) de las
      * películas que se registraron antes de que la app los guardara. No toca nada más.
      */
+    private val collectionCache = mutableMapOf<Long, TmdbCollection>()
+
+    /** Colección de TMDB (en caché); guarda también cuántas películas estrenadas tiene. */
+    suspend fun collection(id: Long): TmdbCollection? {
+        collectionCache[id]?.let { return it }
+        val key = _apiKey.value
+        if (key.isBlank()) return null
+        return try {
+            Tmdb.collection(key, id).also {
+                collectionCache[id] = it
+                prefs.edit().putInt("colsize_$id", it.released).apply()
+            }
+        } catch (e: TmdbException) {
+            null
+        }
+    }
+
+    fun collectionSize(id: Long): Int = collectionCache[id]?.released ?: prefs.getInt("colsize_$id", 0)
+
     fun backfillDetails() {
         val key = _apiKey.value
         if (key.isBlank() || backfilling) return
-        val done = prefs.getStringSet("backfilled_ids2", emptySet()).orEmpty().toMutableSet()
-        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && (it.country.isBlank() || it.altTitle.isBlank()) && it.tmdbId.toString() !in done }
+        val done = prefs.getStringSet("backfilled_ids3", emptySet()).orEmpty().toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.tmdbId.toString() !in done }
         if (todo.isEmpty()) return
         backfilling = true
         viewModelScope.launch {
@@ -663,24 +682,26 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                 for (m in todo) {
                     try {
                         val d = Tmdb.details(key, m.tmdbId!!).movie
-                        val current = dao.getMovies().firstOrNull { it.id == m.id } ?: continue
+                        val current = dao.getMovie(m.id) ?: continue
                         val have = current.actors.splitTags()
                         val extra = d.actors.splitTags().filter { n -> have.none { it.equals(n, ignoreCase = true) } }
                         dao.updateMovie(
                             current.copy(
                                 country = d.country.ifBlank { current.country },
-                                altTitle = d.altTitle,
+                                altTitle = d.altTitle.ifBlank { current.altTitle },
+                                collectionId = d.collectionId,
+                                collectionName = d.collectionName,
                                 actors = (have + extra).joinToString(", "),
                             ),
                         )
                         done += m.tmdbId.toString()
-                        prefs.edit().putStringSet("backfilled_ids2", done).apply()
+                        prefs.edit().putStringSet("backfilled_ids3", done).apply()
                     } catch (e: TmdbException) {
                         val msg = e.message.orEmpty()
                         if (msg.contains("(404)")) {
                             // La película ya no existe en TMDB: no volver a intentarlo.
                             done += m.tmdbId.toString()
-                            prefs.edit().putStringSet("backfilled_ids2", done).apply()
+                            prefs.edit().putStringSet("backfilled_ids3", done).apply()
                         } else {
                             break // sin conexión, clave inválida o TMDB caído: se reintenta otro día
                         }

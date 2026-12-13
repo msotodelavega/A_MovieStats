@@ -46,6 +46,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.movistat.app.ui.CatalogScreen
+import com.movistat.app.ui.CollectionScreen
+import com.movistat.app.ui.CollectionsScreen
 import com.movistat.app.ui.DetailScreen
 import com.movistat.app.ui.Feedback
 import com.movistat.app.ui.FormScreen
@@ -132,6 +134,7 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                         onOpen = { nav.navigate("detail/$it") },
                         onAdd = { nav.goToTab("catalog") },
                         onSearchCatalog = { q -> vm.searchSeed = q; nav.goToTab("catalog") },
+                        onCollections = { nav.navigate("collections") },
                         bottomBar = bottom,
                     )
                 }
@@ -142,6 +145,18 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                         vm = vm,
                         onBack = { nav.popBackStack() },
                         onEdit = { nav.navigate("form/$it") },
+                        onCollection = { nav.navigate("collection/$it") },
+                    )
+                }
+                composable("collections") {
+                    CollectionsScreen(vm, onBack = { nav.popBackStack() }, onOpen = { nav.navigate("collection/$it") })
+                }
+                composable("collection/{id}", arguments = idArg) { e ->
+                    CollectionScreen(
+                        id = e.arguments?.getLong("id") ?: 0L,
+                        vm = vm,
+                        onBack = { nav.popBackStack() },
+                        onOpenExisting = { nav.navigate("detail/$it") },
                     )
                 }
                 composable("form/{id}", arguments = idArg) { e ->

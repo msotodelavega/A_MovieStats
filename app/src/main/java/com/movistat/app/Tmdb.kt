@@ -26,6 +26,11 @@ data class TmdbItem(
     val originalLanguage: String = "",
 )
 
+/** Colección (saga) de TMDB; [released] cuenta solo las películas ya estrenadas. */
+data class TmdbCollection(val id: Long, val name: String, val parts: List<TmdbItem>) {
+    val released: Int get() = parts.count { it.date.isNotBlank() && it.date <= LocalDate.now().toString() }
+}
+
 data class TmdbPerson(val id: Long, val name: String, val department: String, val profilePath: String?)
 
 data class TmdbGenre(val id: Int, val name: String)
@@ -143,6 +148,25 @@ object Tmdb {
         return Providers(country, names("flatrate"), names("free") + names("ads"), names("rent"), names("buy"))
     }
 
+    /** Películas de una colección, de la más antigua a la más reciente. */
+    suspend fun collection(key: String, id: Long): TmdbCollection {
+        val j = get(key, "/collection/$id", emptyMap())
+        val arr = j.optJSONArray("parts")
+        var parts = if (arr == null) emptyList() else (0 until arr.length()).map { parseItem(arr.getJSONObject(it)) }
+        val untranslated = parts.filter { it.title == it.originalTitle && it.originalLanguage !in setOf("es", "en") && it.originalLanguage.isNotBlank() }
+        if (untranslated.isNotEmpty()) {
+            try {
+                val ja = get(key, "/collection/$id", emptyMap(), language = "en-US").optJSONArray("parts")
+                if (ja != null) {
+                    val en = (0 until ja.length()).map { parseItem(ja.getJSONObject(it)) }.associate { it.id to it.title }
+                    parts = parts.map { p -> if (p in untranslated && !en[p.id].isNullOrBlank()) p.copy(title = en.getValue(p.id)) else p }
+                }
+            } catch (e: TmdbException) {
+            }
+        }
+        return TmdbCollection(id, j.optString("name"), parts.sortedBy { it.date.ifBlank { "9999" } })
+    }
+
     /** Plataformas de streaming de un país, de la más popular a la menos. */
     suspend fun providerList(key: String, region: String): List<Pair<Int, String>> {
         val arr = get(key, "/watch/providers/movie", mapOf("watch_region" to region)).optJSONArray("results")
@@ -226,9 +250,12 @@ object Tmdb {
         } catch (e: TmdbException) {
         }
         val alt = listOf(orig, enTitle).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" | ")
+        val col = j.optJSONObject("belongs_to_collection")
         val movie = Movie(
             title = title,
             altTitle = alt,
+            collectionId = col?.optLong("id")?.takeIf { it > 0 },
+            collectionName = col?.optString("name").orEmpty(),
             year = j.optString("release_date").take(4).toIntOrNull(),
             director = directors.joinToString(", "),
             genres = genres.filter { it.isNotBlank() }.joinToString(", "),

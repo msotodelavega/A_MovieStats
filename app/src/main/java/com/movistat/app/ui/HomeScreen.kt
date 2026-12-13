@@ -98,6 +98,7 @@ fun HomeScreen(
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
     onSearchCatalog: (String) -> Unit,
+    onCollections: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
@@ -198,6 +199,7 @@ fun HomeScreen(
                     FilterChip(selected = sort == i, onClick = { sort = i }, label = { Text(SORTS[i]) })
                 }
                 item { FilterChip(selected = onlyFav, onClick = { onlyFav = !onlyFav }, label = { Text("Favoritas") }) }
+                item { FilterChip(selected = false, onClick = onCollections, label = { Text("Colecciones") }) }
                 item {
                     FilterChip(selected = onlyThisYear, onClick = { onlyThisYear = !onlyThisYear }, label = { Text("Este año") })
                 }

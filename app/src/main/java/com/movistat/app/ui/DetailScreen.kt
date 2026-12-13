@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -71,6 +72,7 @@ fun DetailScreen(
     vm: MovistatViewModel,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
+    onCollection: (Long) -> Unit = {},
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val feedback = LocalFeedback.current
@@ -135,7 +137,7 @@ fun DetailScreen(
                 Button(onClick = onBack, modifier = Modifier.padding(top = 16.dp)) { Text("Volver") }
             }
             else -> {
-                DetailContent(entry, entries.orEmpty(), vm, Modifier.padding(pad))
+                DetailContent(entry, entries.orEmpty(), vm, Modifier.padding(pad), onCollection)
                 editReview?.let { text ->
                     AlertDialog(
                         onDismissRequest = { editReview = null },
@@ -181,6 +183,7 @@ private fun DetailContent(
     all: List<MovieEntry>,
     vm: MovistatViewModel,
     modifier: Modifier,
+    onCollection: (Long) -> Unit,
 ) {
     val movie = entry.movie
     val feedback = LocalFeedback.current
@@ -232,6 +235,13 @@ private fun DetailContent(
         }
         if (movie.actors.isNotBlank()) {
             Text("Reparto: ${movie.actors}", style = MaterialTheme.typography.bodyMedium)
+        }
+        val colId = movie.collectionId
+        if (colId != null && movie.collectionName.isNotBlank()) {
+            val seen = all.count { it.movie.collectionId == colId }
+            OutlinedButton(onClick = { onCollection(colId) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Parte de: ${movie.collectionName} · $seen vista${if (seen == 1) "" else "s"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (movie.review.isNotBlank()) {
             SectionTitle("Mi reseña")

@@ -38,6 +38,9 @@ data class Movie(
     val country: String = "",
     /** Título original e inglés (solo para buscar). */
     val altTitle: String = "",
+    /** Colección (saga) de TMDB a la que pertenece. */
+    val collectionId: Long? = null,
+    val collectionName: String = "",
 )
 
 /** Película guardada para ver más adelante ("Por ver"). El póster es la ruta remota de TMDB. */
@@ -102,6 +105,9 @@ interface MovieDao {
     @Query("SELECT * FROM movies")
     suspend fun getMovies(): List<Movie>
 
+    @Query("SELECT * FROM movies WHERE id = :id")
+    suspend fun getMovie(id: Long): Movie?
+
     @Query("SELECT * FROM viewings")
     suspend fun getViewings(): List<Viewing>
 
@@ -139,7 +145,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 6, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 7, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }
@@ -164,6 +170,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE viewings ADD COLUMN datePrecision INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE movies ADD COLUMN collectionId INTEGER")
+        db.execSQL("ALTER TABLE movies ADD COLUMN collectionName TEXT NOT NULL DEFAULT ''")
     }
 }
 
