@@ -426,22 +426,9 @@ fun ViewDateInput(
     }
 }
 
+/** Año como desplegable: del año actual hacia atrás hasta 1888 (la primera película). */
 @Composable
 private fun YearField(year: Int, onYear: (Int) -> Unit) {
-    var text by remember(year) { mutableStateOf(year.toString()) }
-    val max = java.time.LocalDate.now().year
-    OutlinedTextField(
-        value = text,
-        onValueChange = { v ->
-            val digits = v.filter { it.isDigit() }.take(4)
-            text = digits
-            val y = digits.toIntOrNull()
-            if (digits.length == 4 && y != null && y in 1888..max) onYear(y)
-        },
-        label = { Text("Año") },
-        isError = text.length == 4 && (text.toIntOrNull() ?: 0) !in 1888..max,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.width(110.dp),
-    )
+    val years = remember { (java.time.LocalDate.now().year downTo 1888).toList() }
+    DropdownChip(year.toString(), years.map { it.toString() }) { i -> onYear(years[i]) }
 }
