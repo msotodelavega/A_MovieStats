@@ -76,6 +76,7 @@ fun DetailScreen(
     val feedback = LocalFeedback.current
     val entry = entries?.firstOrNull { it.movie.id == id }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editReview by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -110,8 +111,8 @@ fun DetailScreen(
                         IconButton(onClick = { scope.launch { runCatching { ShareCard.share(context, entry) } } }) {
                             Icon(Icons.Filled.Share, contentDescription = "Compartir película")
                         }
-                        IconButton(onClick = { onEdit(id) }) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Editar datos de la película")
+                        IconButton(onClick = { editReview = m.review }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Editar mi reseña")
                         }
                         IconButton(onClick = { if (entry.viewings.size > 1) confirmDelete = true else deleteMovie(entry) }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Eliminar película")
@@ -135,6 +136,28 @@ fun DetailScreen(
             }
             else -> {
                 DetailContent(entry, entries.orEmpty(), vm, Modifier.padding(pad))
+                editReview?.let { text ->
+                    AlertDialog(
+                        onDismissRequest = { editReview = null },
+                        title = { Text("Mi reseña") },
+                        text = {
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { editReview = it },
+                                placeholder = { Text("Escribe tus comentarios…") },
+                                minLines = 4,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                vm.updateMovie(entry.movie.copy(review = text.trim()))
+                                editReview = null
+                            }) { Text("Guardar") }
+                        },
+                        dismissButton = { TextButton(onClick = { editReview = null }) { Text("Cancelar") } },
+                    )
+                }
                 if (confirmDelete) {
                     AlertDialog(
                         onDismissRequest = { confirmDelete = false },

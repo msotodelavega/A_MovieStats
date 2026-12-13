@@ -93,7 +93,6 @@ fun QuickAddSheet(
                 }
                 TmdbLinkButton(movie.tmdbId, Modifier.weight(1f), "Ficha en TMDB")
             }
-            TextButton(onClick = onFull, modifier = Modifier.fillMaxWidth()) { Text("Editar todos los datos") }
         }
     }
 }
