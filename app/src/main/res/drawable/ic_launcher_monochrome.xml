@@ -1,24 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.92"
-        android:scaleY="0.92">
-        <path
-            android:pathData="M76,31L34,31L62,54L34,77L76,77"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="7"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M34,40L34,68L52,54Z"
-            android:fillColor="#FFFFFF"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="3.2"
-            android:strokeLineJoin="round" />
-    </group>
+    <path
+        android:pathData="M30.22,77.2L30.22,30.8L54.58,56.32L77.78,41.24L77.78,77.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Play con un pequeño hueco respecto al trazo para que se distinga en una sola tinta -->
+    <path
+        android:pathData="M34.86,42.38L34.86,72.08L50.45,58.71Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeLineJoin="round" />
 </vector>
