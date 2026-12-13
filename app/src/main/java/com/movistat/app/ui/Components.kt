@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.movistat.app.MEDIUMS
+import com.movistat.app.PLATFORMS
 import com.movistat.app.formatDay
 import com.movistat.app.ratingText
 import com.movistat.app.splitTags
@@ -293,6 +294,18 @@ fun MediumChips(selected: String, onSelect: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MEDIUMS.forEach { m ->
             FilterChip(selected = selected == m, onClick = { onSelect(m) }, label = { Text(m) })
+        }
+    }
+}
+
+/** Plataformas de streaming: solo se muestran si el medio es Streaming. Se guardan en "lugar". */
+@Composable
+fun PlatformChips(medium: String, place: String, onPlace: (String) -> Unit) {
+    if (medium != "Streaming") return
+    Text("Plataforma", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PLATFORMS.forEach { p ->
+            FilterChip(selected = place == p, onClick = { onPlace(if (place == p) "" else p) }, label = { Text(p) })
         }
     }
 }

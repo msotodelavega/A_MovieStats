@@ -112,6 +112,7 @@ private fun MovieForm(
     var date by remember { mutableStateOf(todayEpochDay()) }
     var datePrecision by remember { mutableStateOf(0) }
     var medium by remember { mutableStateOf("Cine") }
+    var place by remember { mutableStateOf("") }
 
     var titleError by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -144,6 +145,7 @@ private fun MovieForm(
                 dateEpochDay = date,
                 datePrecision = datePrecision,
                 medium = medium,
+                place = place,
             )
         } else {
             null
@@ -238,7 +240,8 @@ private fun MovieForm(
             }
             if (addViewing) {
                 ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p })
-                MediumChips(medium) { medium = it }
+                MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
+                PlatformChips(medium, place) { place = it }
             }
         }
 

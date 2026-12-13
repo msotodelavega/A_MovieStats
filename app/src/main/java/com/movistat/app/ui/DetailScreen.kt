@@ -289,6 +289,7 @@ private fun ViewingSheet(
             )
             ViewDateInput(date, precision, { d, p -> date = d; precision = p }, label = "Fecha")
             MediumChips(medium) { medium = it }
+            PlatformChips(medium, place) { place = it }
             TagsField("Lugar (cine, casa de…)", place, { place = it }, places, single = true)
             TagsField("Acompañantes", who, { who = it }, companions)
             OutlinedTextField(
