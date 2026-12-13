@@ -186,6 +186,15 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
                     initialCount = 7,
                 )
             }
+            if (stats.timeOfDay.any { it.second > 0 }) {
+                item {
+                    BarSection(
+                        "Hora del día (${stats.timeOfDay.sumOf { it.second }} con hora)",
+                        stats.timeOfDay.map { (label, count) -> BarItem(label, count.toDouble(), count.toString()) },
+                        initialCount = 4,
+                    )
+                }
+            }
             item { HistogramCard(stats.ratingBuckets) }
             item {
                 ToggleBarSection(

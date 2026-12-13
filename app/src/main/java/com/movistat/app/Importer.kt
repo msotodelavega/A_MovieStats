@@ -17,6 +17,8 @@ data class FadItem(
     val precision: Int,
     val medium: String,
     val place: String,
+    /** Hora de la vista (minutos desde medianoche) si MoviesFad la trae; -1 = sin hora. */
+    val minute: Int = -1,
 )
 
 /** Progreso de una importación. [visible] = si se muestra el cuadro de avance. */
@@ -78,6 +80,7 @@ object FadImport {
                 precision = precision,
                 medium = medium,
                 place = place,
+                minute = if (precision == 0) parseMinute(w?.get("watchedDate").orEmpty()) else -1,
             )
         }
     }
@@ -87,6 +90,16 @@ object FadImport {
     private val YEAR = Regex("""^(\d{4})$""")
 
     /** "2019-10-10T04:00-05:00[America/Bogota]" -> día local; "2019-10" -> 1 oct (aprox. mes); "2006" -> 1 ene (aprox. año). */
+    private val TIME = Regex("""T(\d{2}):(\d{2})""")
+
+    /** "2020-11-02T19:21-05:00[America/Bogota]" -> 1161 (hora local tal como la guardó MoviesFad); -1 si no trae hora. */
+    fun parseMinute(s: String): Int {
+        val m = TIME.find(s.trim()) ?: return -1
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toInt()
+        return if (h in 0..23 && min in 0..59) h * 60 + min else -1
+    }
+
     fun parseDate(s: String): Pair<Long, Int> {
         val t = s.trim()
         return runCatching {

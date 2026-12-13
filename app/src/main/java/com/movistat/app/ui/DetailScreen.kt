@@ -274,6 +274,7 @@ private fun ViewingSheet(
 ) {
     var date by remember { mutableStateOf(initial.dateEpochDay) }
     var precision by remember { mutableStateOf(initial.datePrecision) }
+    var minute by remember { mutableStateOf(initial.minuteOfDay) }
     var place by remember { mutableStateOf(initial.place) }
     var medium by remember { mutableStateOf(initial.medium) }
     var who by remember { mutableStateOf(initial.companions) }
@@ -289,7 +290,7 @@ private fun ViewingSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, label = "Fecha", releaseYear = releaseYear)
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, label = "Fecha", releaseYear = releaseYear, minute = minute, onMinute = { minute = it })
             MediumChips(medium) { medium = it }
             PlatformChips(medium, place) { place = it }
             TagsField("Lugar (cine, casa de…)", place, { place = it }, places, single = true)
@@ -308,6 +309,7 @@ private fun ViewingSheet(
                             initial.copy(
                                 dateEpochDay = date,
                                 datePrecision = precision,
+                                minuteOfDay = if (precision == 0) minute else -1,
                                 place = place.trim(),
                                 medium = medium,
                                 companions = who.splitTags().joinToString(", "),

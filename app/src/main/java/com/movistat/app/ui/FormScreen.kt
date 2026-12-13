@@ -113,6 +113,7 @@ private fun MovieForm(
     var addViewing by rememberSaveable { mutableStateOf(true) }
     var date by rememberSaveable { mutableStateOf(todayEpochDay()) }
     var datePrecision by rememberSaveable { mutableStateOf(0) }
+    var minute by rememberSaveable { mutableStateOf(-1) }
     var medium by rememberSaveable { mutableStateOf("Cine") }
     var place by rememberSaveable { mutableStateOf("") }
 
@@ -146,6 +147,7 @@ private fun MovieForm(
                 movieId = 0,
                 dateEpochDay = date,
                 datePrecision = datePrecision,
+                minuteOfDay = if (datePrecision == 0) minute else -1,
                 medium = medium,
                 place = place,
             )
@@ -241,7 +243,7 @@ private fun MovieForm(
                 Switch(checked = addViewing, onCheckedChange = { addViewing = it })
             }
             if (addViewing) {
-                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p }, releaseYear = year.toIntOrNull())
+                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p }, releaseYear = year.toIntOrNull(), minute = minute, onMinute = { minute = it })
                 MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
                 PlatformChips(medium, place) { place = it }
             }

@@ -42,7 +42,7 @@ import com.movistat.app.todayEpochDay
 fun QuickAddSheet(
     movie: Movie,
     quick: MovistatViewModel.QuickState,
-    onSave: (rating: Int, date: Long, precision: Int, medium: String, place: String) -> Unit,
+    onSave: (rating: Int, date: Long, precision: Int, medium: String, place: String, minute: Int) -> Unit,
     onFull: () -> Unit,
     onDismiss: () -> Unit,
     /** null = no aplica (película manual); true/false = está o no en "Por ver". */
@@ -55,6 +55,7 @@ fun QuickAddSheet(
     var rating by quick::rating
     var date by quick::date
     var precision by quick::precision
+    var minute by quick::minute
     var medium by quick::medium
     var place by quick::place
 
@@ -75,11 +76,11 @@ fun QuickAddSheet(
                 }
             }
             RatingInput(rating, onChange = { rating = it })
-            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year)
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year, minute = minute, onMinute = { minute = it })
             MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
             PlatformChips(medium, place) { place = it }
             extra()
-            Button(onClick = { onSave(rating, date, precision, medium, place) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
+            Button(onClick = { onSave(rating, date, precision, medium, place, if (precision == 0) minute else -1) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
             if (inWatchlist != null) {
                 OutlinedButton(onClick = onToggleWatch, modifier = Modifier.fillMaxWidth()) {
                     Text(if (inWatchlist) "Quitar de Por ver" else "Guardar en Por ver")
@@ -109,11 +110,11 @@ fun MovieQuickAdd(
     QuickAddSheet(
         movie = movie,
         quick = vm.quickState(tmdbId ?: 0L),
-        onSave = { rating, date, precision, medium, place ->
+        onSave = { rating, date, precision, medium, place, minute ->
             vm.clearQuickState(tmdbId ?: 0L)
             vm.saveMovie(
                 movie.copy(rating = rating),
-                Viewing(movieId = 0, dateEpochDay = date, datePrecision = precision, medium = medium, place = place),
+                Viewing(movieId = 0, dateEpochDay = date, datePrecision = precision, minuteOfDay = minute, medium = medium, place = place),
             ) { id ->
                 feedback.show("«${movie.title}» agregada a Mis películas", "Deshacer") { vm.undoSave(id) }
             }

@@ -103,6 +103,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         var rating by androidx.compose.runtime.mutableIntStateOf(0)
         var date by androidx.compose.runtime.mutableLongStateOf(todayEpochDay())
         var precision by androidx.compose.runtime.mutableIntStateOf(0)
+        var minute by androidx.compose.runtime.mutableIntStateOf(-1)
         var medium by androidx.compose.runtime.mutableStateOf("Cine")
         var place by androidx.compose.runtime.mutableStateOf("")
     }
@@ -541,7 +542,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                     return
                 }
                 var changed = false
-                val newView = mine.copy(dateEpochDay = item.day, datePrecision = item.precision, medium = item.medium, place = item.place, notes = FAD_MARK)
+                val newView = mine.copy(dateEpochDay = item.day, datePrecision = item.precision, minuteOfDay = item.minute, medium = item.medium, place = item.place, notes = FAD_MARK)
                 if (newView != mine) {
                     dao.updateViewing(newView)
                     viewingsOf[movie.id] = viewingsOf[movie.id].orEmpty().map { if (it.id == mine.id) newView else it }
@@ -596,7 +597,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                         dao.deleteWatch(item.tmdbId)
                         val id = dao.insertMovie(movie)
                         val view = Viewing(
-                            movieId = id, dateEpochDay = item.day, datePrecision = item.precision,
+                            movieId = id, dateEpochDay = item.day, datePrecision = item.precision, minuteOfDay = item.minute,
                             medium = item.medium, place = item.place, notes = FAD_MARK,
                         )
                         view.copy(id = dao.insertViewing(view)).let { viewingsOf[id] = listOf(it) }

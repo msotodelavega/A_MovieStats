@@ -71,6 +71,8 @@ data class Viewing(
     val notes: String = "",
     /** 0 = día exacto, 1 = solo mes y año (día = 1), 2 = solo año (día = 1 de enero). */
     val datePrecision: Int = 0,
+    /** Hora de la vista en minutos desde medianoche (0..1439); -1 = sin hora. Solo con día exacto. */
+    val minuteOfDay: Int = -1,
 )
 
 data class MovieEntry(val movie: Movie, val viewings: List<Viewing>) {
@@ -134,7 +136,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 4, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }
@@ -159,5 +161,11 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE viewings ADD COLUMN datePrecision INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE viewings ADD COLUMN minuteOfDay INTEGER NOT NULL DEFAULT -1")
     }
 }

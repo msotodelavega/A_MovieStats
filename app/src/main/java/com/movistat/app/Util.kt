@@ -28,10 +28,13 @@ fun formatDay(epochDay: Long): String =
 private val MONTH_YEAR_FORMAT = DateTimeFormatter.ofPattern("MMM yyyy", ES)
 
 /** Fecha de una visualización según su precisión: "12 dic 2026", "dic 2026", "2026" o "Sin fecha". */
+fun formatMinute(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
+
 fun formatViewing(v: Viewing): String = when {
     v.dateEpochDay == 0L -> "Sin fecha"
     v.datePrecision == 2 -> LocalDate.ofEpochDay(v.dateEpochDay).year.toString()
     v.datePrecision == 1 -> LocalDate.ofEpochDay(v.dateEpochDay).format(MONTH_YEAR_FORMAT)
+    v.minuteOfDay >= 0 -> formatDay(v.dateEpochDay) + " · " + formatMinute(v.minuteOfDay)
     else -> formatDay(v.dateEpochDay)
 }
 

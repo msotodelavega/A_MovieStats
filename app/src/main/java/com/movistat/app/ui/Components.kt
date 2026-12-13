@@ -382,6 +382,9 @@ fun ViewDateInput(
     label: String = "Fecha en que la vi",
     /** Año de estreno de la película: si se da, aparece el atajo "Año de estreno". */
     releaseYear: Int? = null,
+    /** Hora opcional (minutos desde medianoche, -1 = sin hora); solo con día exacto. */
+    minute: Int = -1,
+    onMinute: ((Int) -> Unit)? = null,
 ) {
     val today = java.time.LocalDate.now()
     val base = if (epochDay == 0L) today else java.time.LocalDate.ofEpochDay(epochDay)
@@ -412,7 +415,10 @@ fun ViewDateInput(
             }
         }
         when (precision) {
-            0 -> DateField(label, epochDay, { onChange(it, 0) })
+            0 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateField(label, epochDay, { onChange(it, 0) })
+                if (onMinute != null) TimeInput(minute, onMinute)
+            }
             1 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DropdownChip(MONTH_NAMES[base.monthValue - 1], MONTH_NAMES) { i ->
                     onChange(clamp(java.time.LocalDate.of(base.year, i + 1, 1)).toEpochDay(), 1)
@@ -479,5 +485,28 @@ fun ProvidersInfo(vm: com.movistat.app.MovistatViewModel, tmdbId: Long?, compact
             }
         }
         Text("Datos de JustWatch", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Hora opcional de la vista: botón que abre un selector, y "Quitar" para dejarla vacía. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeInput(minute: Int, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { open = true }) {
+            Text(if (minute >= 0) "Hora: ${com.movistat.app.formatMinute(minute)}" else "Agregar hora (opcional)")
+        }
+        if (minute >= 0) TextButton(onClick = { onChange(-1) }) { Text("Quitar hora") }
+    }
+    if (open) {
+        val start = if (minute >= 0) minute else 20 * 60
+        val st = androidx.compose.material3.rememberTimePickerState(start / 60, start % 60, is24Hour = true)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { onChange(st.hour * 60 + st.minute); open = false }) { Text("Aceptar") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
+            text = { androidx.compose.material3.TimePicker(state = st) },
+        )
     }
 }
