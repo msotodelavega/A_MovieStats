@@ -395,7 +395,7 @@ private fun BarList(items: List<BarItem>, initialCount: Int = 5) {
     val shown = if (expanded) capped else capped.take(initialCount)
     val max = capped.maxOf { it.value }.takeIf { it > 0 } ?: 1.0
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        shown.forEachIndexed { index, item ->
+        shown.forEach { item ->
             Column(
                 Modifier.semantics(mergeDescendants = true) {},
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -412,7 +412,7 @@ private fun BarList(items: List<BarItem>, initialCount: Int = 5) {
                         Modifier.fillMaxWidth((item.value / max).toFloat().coerceIn(0f, 1f))
                             .fillMaxHeight()
                             .background(
-                                if (index == 0) MaterialTheme.colorScheme.primary
+                                if (item.value >= max) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                             ),
                     )
