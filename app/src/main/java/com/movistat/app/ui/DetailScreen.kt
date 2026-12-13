@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -61,6 +62,7 @@ import com.movistat.app.placeSuggestions
 import com.movistat.app.splitTags
 import com.movistat.app.todayEpochDay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +76,8 @@ fun DetailScreen(
     val feedback = LocalFeedback.current
     val entry = entries?.firstOrNull { it.movie.id == id }
     var confirmDelete by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun deleteMovie(e: MovieEntry) {
         vm.deleteMovie(e.movie)
@@ -102,6 +106,9 @@ fun DetailScreen(
                                 contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
                                 tint = MaterialTheme.colorScheme.secondary,
                             )
+                        }
+                        IconButton(onClick = { scope.launch { runCatching { ShareCard.share(context, entry) } } }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Compartir película")
                         }
                         IconButton(onClick = { onEdit(id) }) {
                             Icon(Icons.Filled.Edit, contentDescription = "Editar datos de la película")
