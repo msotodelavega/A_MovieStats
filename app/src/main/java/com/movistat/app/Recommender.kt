@@ -215,7 +215,7 @@ object Recommender {
         val today = LocalDate.now().toString()
         val valid = cands.filter { c ->
             val it = c.item
-            it.votes >= 30 && it.date.isNotBlank() && it.date <= today && it.posterPath != null
+            it.votes >= 30 && it.date.isNotBlank() && it.date <= today && it.posterPath != null && 10770 !in it.genreIds
         }
         if (valid.isEmpty()) return emptyList()
 
@@ -264,7 +264,8 @@ object Recommender {
                 genres = c.item.genreIds.mapNotNull { GENRE_NAMES[it] },
             )
         }
-        return out
+        // La diversidad decide cuáles entran; se muestran de mayor a menor afinidad.
+        return out.sortedByDescending { it.score }
     }
 
     private fun mainReason(c: Cand): String =
