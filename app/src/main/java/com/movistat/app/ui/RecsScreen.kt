@@ -70,7 +70,7 @@ fun RecsScreen(
     val feedback = LocalFeedback.current
     val scope = rememberCoroutineScope()
     var opening by remember { mutableStateOf(false) }
-    var sheetMovie by remember { mutableStateOf<Movie?>(null) }
+    var sheetMovie by remember { mutableStateOf<Movie?>(if (vm.quickOpen) vm.draft.value else null) }
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
 
     val list = entries
@@ -99,6 +99,7 @@ fun RecsScreen(
             try {
                 vm.buildDraft(r.item.id)
                 sheetMovie = vm.draft.value
+                vm.quickOpen = sheetMovie != null
             } catch (e: TmdbException) {
                 feedback.show(e.message ?: "No se pudo cargar la película.")
             }
@@ -212,10 +213,12 @@ fun RecsScreen(
             movie = m,
             onFull = {
                 sheetMovie = null
+                vm.quickOpen = false
                 onFull()
             },
             onClose = {
                 sheetMovie = null
+                vm.quickOpen = false
                 vm.clearDraft()
             },
         )

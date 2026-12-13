@@ -54,7 +54,7 @@ fun WatchScreen(
     val feedback = LocalFeedback.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
-    var sheetMovie by remember { mutableStateOf<Movie?>(null) }
+    var sheetMovie by remember { mutableStateOf<Movie?>(if (vm.quickOpen) vm.draft.value else null) }
 
     fun open(item: WatchItem) {
         if (loading) return
@@ -72,6 +72,7 @@ fun WatchScreen(
             try {
                 vm.buildDraft(item.tmdbId)
                 sheetMovie = vm.draft.value
+                vm.quickOpen = sheetMovie != null
             } catch (e: TmdbException) {
                 feedback.show(e.message ?: "No se pudo cargar la película.")
             }
@@ -141,10 +142,12 @@ fun WatchScreen(
             movie = m,
             onFull = {
                 sheetMovie = null
+                vm.quickOpen = false
                 onFull()
             },
             onClose = {
                 sheetMovie = null
+                vm.quickOpen = false
                 vm.clearDraft()
             },
         )

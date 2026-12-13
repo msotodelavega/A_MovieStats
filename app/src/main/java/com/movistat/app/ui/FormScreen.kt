@@ -38,6 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,22 +99,22 @@ private fun MovieForm(
 ) {
     val scope = rememberCoroutineScope()
 
-    var title by remember { mutableStateOf(initial.title) }
-    var year by remember { mutableStateOf(initial.year?.toString().orEmpty()) }
-    var director by remember { mutableStateOf(initial.director) }
-    var genres by remember { mutableStateOf(initial.genres.splitTags().toSet()) }
-    var customGenre by remember { mutableStateOf("") }
-    var actors by remember { mutableStateOf(initial.actors) }
-    var runtime by remember { mutableStateOf(initial.runtimeMin?.toString().orEmpty()) }
-    var rating by remember { mutableStateOf(initial.rating) }
-    var review by remember { mutableStateOf(initial.review) }
-    var posterPath by remember { mutableStateOf(initial.posterPath) }
+    var title by rememberSaveable { mutableStateOf(initial.title) }
+    var year by rememberSaveable { mutableStateOf(initial.year?.toString().orEmpty()) }
+    var director by rememberSaveable { mutableStateOf(initial.director) }
+    var genres by rememberSaveable(stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })) { mutableStateOf(initial.genres.splitTags().toSet()) }
+    var customGenre by rememberSaveable { mutableStateOf("") }
+    var actors by rememberSaveable { mutableStateOf(initial.actors) }
+    var runtime by rememberSaveable { mutableStateOf(initial.runtimeMin?.toString().orEmpty()) }
+    var rating by rememberSaveable { mutableStateOf(initial.rating) }
+    var review by rememberSaveable { mutableStateOf(initial.review) }
+    var posterPath by rememberSaveable { mutableStateOf(initial.posterPath) }
 
-    var addViewing by remember { mutableStateOf(true) }
-    var date by remember { mutableStateOf(todayEpochDay()) }
-    var datePrecision by remember { mutableStateOf(0) }
-    var medium by remember { mutableStateOf("Cine") }
-    var place by remember { mutableStateOf("") }
+    var addViewing by rememberSaveable { mutableStateOf(true) }
+    var date by rememberSaveable { mutableStateOf(todayEpochDay()) }
+    var datePrecision by rememberSaveable { mutableStateOf(0) }
+    var medium by rememberSaveable { mutableStateOf("Cine") }
+    var place by rememberSaveable { mutableStateOf("") }
 
     var titleError by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }

@@ -139,7 +139,7 @@ fun CatalogScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    var sheetMovie by remember { mutableStateOf<Movie?>(null) }
+    var sheetMovie by remember { mutableStateOf<Movie?>(if (vm.quickOpen) vm.draft.value else null) }
 
     val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
     val genre = s.genreId
@@ -280,6 +280,7 @@ fun CatalogScreen(
             try {
                 vm.buildDraft(item.id)
                 sheetMovie = vm.draft.value
+                vm.quickOpen = sheetMovie != null
             } catch (e: TmdbException) {
                 feedback.show(e.message ?: "No se pudo cargar la película.")
             }
@@ -463,10 +464,12 @@ fun CatalogScreen(
             movie = m,
             onFull = {
                 sheetMovie = null
+                vm.quickOpen = false
                 onPicked()
             },
             onClose = {
                 sheetMovie = null
+                vm.quickOpen = false
                 vm.clearDraft()
             },
         )

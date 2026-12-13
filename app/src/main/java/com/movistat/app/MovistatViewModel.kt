@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -94,6 +96,23 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                 MovieEntry(m, byMovie[m.id].orEmpty().sortedByDescending { it.dateEpochDay })
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // ---- Registro rápido: lo escrito sobrevive a cerrar la hoja o girar la pantalla ----
+
+    class QuickState {
+        var rating by androidx.compose.runtime.mutableIntStateOf(0)
+        var date by androidx.compose.runtime.mutableLongStateOf(todayEpochDay())
+        var precision by androidx.compose.runtime.mutableIntStateOf(0)
+        var medium by androidx.compose.runtime.mutableStateOf("Cine")
+        var place by androidx.compose.runtime.mutableStateOf("")
+    }
+
+    private val quickStates = HashMap<Long, QuickState>()
+    fun quickState(tmdbId: Long): QuickState = quickStates.getOrPut(tmdbId) { QuickState() }
+    fun clearQuickState(tmdbId: Long) { quickStates.remove(tmdbId) }
+
+    /** true mientras la hoja de registro rápido está abierta: si la pantalla se recrea, se vuelve a abrir. */
+    var quickOpen: Boolean = false
 
     // ---- Dónde verla ----
 
