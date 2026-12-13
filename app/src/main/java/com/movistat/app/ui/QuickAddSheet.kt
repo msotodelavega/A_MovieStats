@@ -47,6 +47,8 @@ fun QuickAddSheet(
     /** null = no aplica (película manual); true/false = está o no en "Por ver". */
     inWatchlist: Boolean? = null,
     onToggleWatch: () -> Unit = {},
+    /** Contenido extra (p. ej. dónde verla), justo antes de los botones de abajo. */
+    extra: @Composable () -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rating by remember { mutableIntStateOf(0) }
@@ -75,6 +77,7 @@ fun QuickAddSheet(
             ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year)
             MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
             PlatformChips(medium, place) { place = it }
+            extra()
             Button(onClick = { onSave(rating, date, precision, medium, place) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
             if (inWatchlist != null) {
                 OutlinedButton(onClick = onToggleWatch, modifier = Modifier.fillMaxWidth()) {
@@ -116,6 +119,7 @@ fun MovieQuickAdd(
         onFull = onFull,
         onDismiss = onClose,
         inWatchlist = inList,
+        extra = { ProvidersInfo(vm, tmdbId) },
         onToggleWatch = {
             if (tmdbId != null) {
                 if (inList == true) {

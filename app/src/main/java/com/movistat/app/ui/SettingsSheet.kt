@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movistat.app.MovistatViewModel
 import java.time.LocalDate
 
@@ -52,6 +54,11 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
             onDismiss()
         }
     }
+
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.setAutoBackupFolder(uri)
+    }
+    val auto by vm.autoBackup.collectAsStateWithLifecycle()
 
     val fadImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -110,6 +117,40 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Restaurar desde una copia") }
+            Text(
+                "Copia automática semanal",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (auto.folder == null) {
+                Text(
+                    "Elige una carpeta (por ejemplo en Drive o en tu almacenamiento) y la app guardará sola una copia " +
+                        "cada semana al abrirla. Conserva las 4 más recientes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { treePicker.launch(null) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Activar: elegir carpeta")
+                }
+            } else {
+                val last = if (auto.lastMillis > 0) {
+                    java.time.Instant.ofEpochMilli(auto.lastMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+                } else {
+                    "aún ninguna"
+                }
+                Text(
+                    "Activada · carpeta: ${auto.folder} · última copia: $last",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (auto.running) Text("Guardando copia…", style = MaterialTheme.typography.bodySmall)
+                auto.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(onClick = { vm.runAutoBackup(force = true) }, modifier = Modifier.fillMaxWidth(), enabled = !auto.running) {
+                    Text("Hacer una copia ahora")
+                }
+                OutlinedButton(onClick = { treePicker.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Cambiar carpeta") }
+                OutlinedButton(onClick = { vm.disableAutoBackup() }, modifier = Modifier.fillMaxWidth()) { Text("Desactivar") }
+            }
             Text(
                 "Al restaurar solo se agregan las películas que aún no tienes; no se borra ni se cambia nada de lo que ya hay.",
                 style = MaterialTheme.typography.bodySmall,

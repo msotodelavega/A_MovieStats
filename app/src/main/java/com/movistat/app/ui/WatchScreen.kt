@@ -128,6 +128,7 @@ fun WatchScreen(
                         w.year?.let {
                             Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        ProvidersInfo(vm, w.tmdbId, compact = true)
                     }
                 }
             }

@@ -95,6 +95,132 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // ---- Dónde verla ----
+
+    /** País para las plataformas: el de la región del teléfono (por defecto Colombia). */
+    val region: String = java.util.Locale.getDefault().country.ifBlank { "CO" }
+    val regionName: String = java.util.Locale("", region).getDisplayCountry(java.util.Locale("es"))
+    private val providerCache = java.util.concurrent.ConcurrentHashMap<Long, Providers>()
+    private val noProviders = Providers(region, emptyList(), emptyList(), emptyList(), emptyList())
+
+    /** Plataformas de una película en tu país (con caché en memoria). null si no se pudo consultar. */
+    suspend fun providersFor(tmdbId: Long): Providers? {
+        providerCache[tmdbId]?.let { return it }
+        val key = _apiKey.value
+        if (key.isBlank()) return null
+        return try {
+            (Tmdb.providers(key, tmdbId, region) ?: noProviders).also { providerCache[tmdbId] = it }
+        } catch (e: TmdbException) {
+            null
+        }
+    }
+
+    // ---- Copia automática semanal ----
+
+    data class AutoBackup(val folder: String? = null, val lastMillis: Long = 0, val error: String? = null, val running: Boolean = false)
+
+    private fun loadAutoBackup() = AutoBackup(
+        folder = prefs.getString("auto_backup_name", null),
+        lastMillis = prefs.getLong("auto_backup_last", 0),
+        error = prefs.getString("auto_backup_error", null),
+    )
+
+    private val _autoBackup = MutableStateFlow(loadAutoBackup())
+    val autoBackup: StateFlow<AutoBackup> = _autoBackup
+
+    /** Elige (o cambia) la carpeta de las copias automáticas y hace una copia de inmediato. */
+    fun setAutoBackupFolder(tree: Uri) {
+        val ctx = getApplication<Application>()
+        try {
+            ctx.contentResolver.takePersistableUriPermission(
+                tree,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: Exception) {
+            _autoBackup.value = _autoBackup.value.copy(error = "No se pudo usar esa carpeta.")
+            return
+        }
+        val name = android.net.Uri.decode(tree.lastPathSegment.orEmpty()).substringAfterLast(':').ifBlank { "Carpeta elegida" }
+        prefs.edit().putString("auto_backup_tree", tree.toString()).putString("auto_backup_name", name)
+            .putLong("auto_backup_last", 0).remove("auto_backup_error").apply()
+        _autoBackup.value = loadAutoBackup()
+        runAutoBackup(force = true)
+    }
+
+    fun disableAutoBackup() {
+        val tree = prefs.getString("auto_backup_tree", null)
+        if (tree != null) {
+            try {
+                getApplication<Application>().contentResolver.releasePersistableUriPermission(
+                    Uri.parse(tree),
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            } catch (e: Exception) {
+            }
+        }
+        prefs.edit().remove("auto_backup_tree").remove("auto_backup_name").remove("auto_backup_last").remove("auto_backup_error").apply()
+        _autoBackup.value = AutoBackup()
+    }
+
+    /** Hace la copia si hay carpeta elegida y pasaron 7 días desde la última (o si se fuerza). */
+    fun runAutoBackup(force: Boolean = false) {
+        val treeStr = prefs.getString("auto_backup_tree", null) ?: return
+        if (_autoBackup.value.running) return
+        val last = prefs.getLong("auto_backup_last", 0)
+        val weekMs = 7L * 24 * 60 * 60 * 1000
+        if (!force && System.currentTimeMillis() - last < weekMs) return
+        if (entries.value.isNullOrEmpty()) return
+        _autoBackup.value = _autoBackup.value.copy(running = true, error = null)
+        viewModelScope.launch {
+            val err = withContext(Dispatchers.IO) {
+                try {
+                    val ctx = getApplication<Application>()
+                    val cr = ctx.contentResolver
+                    val tree = Uri.parse(treeStr)
+                    val treeDoc = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                        tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
+                    )
+                    val name = "MoviStats-auto-${java.time.LocalDate.now()}-${System.currentTimeMillis() % 100000}.zip"
+                    val doc = android.provider.DocumentsContract.createDocument(cr, treeDoc, "application/zip", name)
+                        ?: error("No se pudo crear el archivo")
+                    Backup.export(ctx, dao, doc)
+                    // Conserva solo las 4 copias automáticas más recientes.
+                    val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
+                        tree, android.provider.DocumentsContract.getTreeDocumentId(tree),
+                    )
+                    val found = ArrayList<Pair<String, Uri>>()
+                    cr.query(
+                        children,
+                        arrayOf(
+                            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        ),
+                        null, null, null,
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val n = c.getString(1).orEmpty()
+                            if (n.startsWith("MoviStats-auto-") && n.endsWith(".zip")) {
+                                found += n to android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                            }
+                        }
+                    }
+                    found.sortedByDescending { it.first }.drop(4).forEach { (_, u) ->
+                        try { android.provider.DocumentsContract.deleteDocument(cr, u) } catch (e: Exception) { }
+                    }
+                    null
+                } catch (e: Exception) {
+                    "No se pudo guardar la copia automática. Vuelve a elegir la carpeta."
+                }
+            }
+            if (err == null) {
+                prefs.edit().putLong("auto_backup_last", System.currentTimeMillis()).remove("auto_backup_error").apply()
+            } else {
+                prefs.edit().putString("auto_backup_error", err).apply()
+            }
+            _autoBackup.value = loadAutoBackup()
+        }
+    }
+
     // ---- Recomendaciones ("Para ti") ----
 
     data class RecsState(

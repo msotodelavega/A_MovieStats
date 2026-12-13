@@ -185,6 +185,7 @@ fun RecsScreen(
                 }
                 items(shown, key = { it.item.id }) { r ->
                     RecCard(
+                        vm,
                         r,
                         inWatchlist = r.item.id in saved,
                         onClick = { open(r) },
@@ -235,7 +236,7 @@ private fun Message(modifier: Modifier, title: String, body: String, action: Str
 }
 
 @Composable
-private fun RecCard(r: Rec, inWatchlist: Boolean, onClick: () -> Unit, onHide: () -> Unit) {
+private fun RecCard(vm: MovistatViewModel, r: Rec, inWatchlist: Boolean, onClick: () -> Unit, onHide: () -> Unit) {
     val it = r.item
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
@@ -281,6 +282,7 @@ private fun RecCard(r: Rec, inWatchlist: Boolean, onClick: () -> Unit, onHide: (
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                ProvidersInfo(vm, it.id, compact = true)
                 if (it.overview.isNotBlank()) {
                     Text(
                         it.overview,

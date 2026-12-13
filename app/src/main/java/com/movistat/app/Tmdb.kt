@@ -28,6 +28,17 @@ data class TmdbPerson(val id: Long, val name: String, val department: String, va
 
 data class TmdbGenre(val id: Int, val name: String)
 
+/** Dónde ver una película en un país (datos de JustWatch vía TMDB). */
+data class Providers(
+    val country: String,
+    val subscription: List<String>,
+    val free: List<String>,
+    val rent: List<String>,
+    val buy: List<String>,
+) {
+    val any: Boolean get() = subscription.isNotEmpty() || free.isNotEmpty() || rent.isNotEmpty() || buy.isNotEmpty()
+}
+
 data class TmdbDetails(val movie: Movie, val posterPath: String?)
 
 /**
@@ -114,6 +125,17 @@ object Tmdb {
                 ),
             ),
         )
+
+    /** Plataformas donde está disponible [id] en [country] (código ISO, p. ej. "CO"); null si no hay datos del país. */
+    suspend fun providers(key: String, id: Long, country: String): Providers? {
+        val r = get(key, "/movie/$id/watch/providers", emptyMap()).optJSONObject("results")?.optJSONObject(country)
+            ?: return null
+        fun names(k: String): List<String> {
+            val a = r.optJSONArray(k) ?: return emptyList()
+            return (0 until a.length()).map { a.getJSONObject(it).optString("provider_name") }.filter { it.isNotBlank() }
+        }
+        return Providers(country, names("flatrate"), names("free") + names("ads"), names("rent"), names("buy"))
+    }
 
     suspend fun searchPeople(key: String, query: String): List<TmdbPerson> {
         val arr = get(key, "/search/person", mapOf("query" to query, "include_adult" to "false"))

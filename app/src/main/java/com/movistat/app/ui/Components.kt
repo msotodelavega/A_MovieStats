@@ -432,3 +432,50 @@ private fun YearField(year: Int, onYear: (Int) -> Unit) {
     val years = remember { (java.time.LocalDate.now().year downTo 1888).toList() }
     DropdownChip(year.toString(), years.map { it.toString() }) { i -> onYear(years[i]) }
 }
+
+/** Dónde ver una película en tu país. [compact]: una línea corta para tarjetas; si no, el detalle completo. */
+@Composable
+fun ProvidersInfo(vm: com.movistat.app.MovistatViewModel, tmdbId: Long?, compact: Boolean = false) {
+    if (tmdbId == null) return
+    val p by androidx.compose.runtime.produceState<com.movistat.app.Providers?>(null, tmdbId) {
+        value = vm.providersFor(tmdbId)
+    }
+    val info = p ?: return
+    if (compact) {
+        val line = when {
+            info.subscription.isNotEmpty() ->
+                info.subscription.take(2).joinToString(", ") + if (info.subscription.size > 2) " +${info.subscription.size - 2}" else ""
+            info.free.isNotEmpty() -> "Gratis: " + info.free.first()
+            info.rent.isNotEmpty() || info.buy.isNotEmpty() -> "Solo alquiler o compra"
+            else -> null
+        } ?: return
+        Text(
+            line,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("Dónde verla (${vm.regionName})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        if (!info.any) {
+            Text(
+                "Sin datos de plataformas para tu país.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            listOf(
+                "Suscripción" to info.subscription,
+                "Gratis" to info.free,
+                "Alquiler" to info.rent,
+                "Compra" to info.buy,
+            ).filter { it.second.isNotEmpty() }.forEach { (label, names) ->
+                Text("$label: ${names.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("Datos de JustWatch", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

@@ -91,7 +91,7 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
     // Completa país y reparto de las películas registradas antes de que la app los guardara.
     val loaded = vm.entries.collectAsStateWithLifecycle().value != null
     val key = vm.apiKey.collectAsStateWithLifecycle().value
-    LaunchedEffect(loaded, key) { if (loaded) { vm.backfillDetails(); vm.retitleLatam() } }
+    LaunchedEffect(loaded, key) { if (loaded) { vm.backfillDetails(); vm.retitleLatam(); vm.runAutoBackup() } }
 
     val importState = vm.importState.collectAsStateWithLifecycle().value
 
@@ -174,7 +174,7 @@ private val TABS = listOf(
     Triple("catalog", "Catálogo", Icons.Filled.Explore),
     Triple("recs", "Para ti", Icons.Filled.AutoAwesome),
     Triple("watch", "Por ver", Icons.Filled.Bookmark),
-    Triple("home", "Mis películas", Icons.Filled.Movie),
+    Triple("home", "Mis pelis", Icons.Filled.Movie),
     Triple("stats", "Estadísticas", Icons.Filled.BarChart),
 )
 
