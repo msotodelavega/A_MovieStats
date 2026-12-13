@@ -11,7 +11,7 @@ val ALL_GENRES = listOf(
 )
 
 val PLATFORMS = listOf("Netflix", "Prime Video", "Disney+", "HBO Max", "Apple TV+", "YouTube", "Paramount+", "Star+", "Starz", "Movistar TV", "Claro video", "Hulu", "Peacock", "Crunchyroll", "MUBI", "Pluto TV", "Tubi")
-val MEDIUMS = listOf("Cine", "Streaming", "Televisión", "Disco", "Otro")
+val MEDIUMS = listOf("Cine", "Streaming", "Televisión", "Disco", "Digital", "Otro")
 
 private val ES = Locale.forLanguageTag("es")
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy", ES)

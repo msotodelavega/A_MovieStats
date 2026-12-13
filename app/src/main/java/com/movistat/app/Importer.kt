@@ -105,6 +105,8 @@ object FadImport {
         source == "cinema" -> "Cine" to ""
         source == "tv" -> "Televisión" to ""
         source == "physical" -> "Disco" to ""
+        source == "digital" -> "Digital" to ""
+        source == "streaming" -> "Streaming" to ""
         source.startsWith("streaming/") -> "Streaming" to when (val s = source.removePrefix("streaming/")) {
             "netflix" -> "Netflix"
             "hbo_max", "hbo" -> "HBO Max"
