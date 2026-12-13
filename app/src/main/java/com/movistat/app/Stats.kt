@@ -33,7 +33,7 @@ data class Stats(
     val monthOfYear: List<Pair<String, Int>>,
     /** Visualizaciones por día de la semana (Lun..Dom). */
     val dayOfWeek: List<Pair<String, Int>>,
-    /** Visualizaciones con hora: Madrugada, Mañana, Tarde y Noche. */
+    /** Visualizaciones con hora, por cada hora del día (00:00 a 23:00). */
     val timeOfDay: List<Pair<String, Int>>,
     /** Índice 0..9 = calificación 0.5..5 estrellas -> cantidad de películas. */
     val ratingBuckets: List<Int>,
@@ -152,12 +152,7 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         approximate = dated.count { it.second.datePrecision > 0 },
         monthOfYear = MONTHS.mapIndexed { i, label -> label to (perMonthOfYear[i + 1] ?: 0) },
         dayOfWeek = WEEKDAYS.mapIndexed { i, label -> label to (perWeekday[i + 1] ?: 0) },
-        timeOfDay = listOf(
-            "Madrugada (0–6 h)" to inRange(0, 360),
-            "Mañana (6–12 h)" to inRange(360, 720),
-            "Tarde (12–18 h)" to inRange(720, 1080),
-            "Noche (18–24 h)" to inRange(1080, 1440),
-        ),
+        timeOfDay = (0..23).map { h -> "%02d:00".format(h) to inRange(h * 60, h * 60 + 60) },
         ratingBuckets = buckets,
     )
 }
