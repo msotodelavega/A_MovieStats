@@ -41,7 +41,7 @@ import com.movistat.app.todayEpochDay
 @Composable
 fun QuickAddSheet(
     movie: Movie,
-    onSave: (rating: Int, date: Long, medium: String) -> Unit,
+    onSave: (rating: Int, date: Long, precision: Int, medium: String) -> Unit,
     onFull: () -> Unit,
     onDismiss: () -> Unit,
     /** null = no aplica (película manual); true/false = está o no en "Por ver". */
@@ -51,6 +51,7 @@ fun QuickAddSheet(
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rating by remember { mutableIntStateOf(0) }
     var date by remember { mutableLongStateOf(todayEpochDay()) }
+    var precision by remember { mutableIntStateOf(0) }
     var medium by remember { mutableStateOf("Cine") }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
@@ -70,9 +71,9 @@ fun QuickAddSheet(
                 }
             }
             RatingInput(rating, onChange = { rating = it })
-            DateField("Fecha en que la vi", date, { date = it })
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p })
             MediumChips(medium) { medium = it }
-            Button(onClick = { onSave(rating, date, medium) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
+            Button(onClick = { onSave(rating, date, precision, medium) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
             if (inWatchlist != null) {
                 OutlinedButton(onClick = onToggleWatch, modifier = Modifier.fillMaxWidth()) {
                     Text(if (inWatchlist) "Quitar de Por ver" else "Guardar en Por ver")
@@ -101,8 +102,11 @@ fun MovieQuickAdd(
     val inList = tmdbId?.let { id -> watch.any { it.tmdbId == id } }
     QuickAddSheet(
         movie = movie,
-        onSave = { rating, date, medium ->
-            vm.saveMovie(movie.copy(rating = rating), Viewing(movieId = 0, dateEpochDay = date, medium = medium)) { id ->
+        onSave = { rating, date, precision, medium ->
+            vm.saveMovie(
+                movie.copy(rating = rating),
+                Viewing(movieId = 0, dateEpochDay = date, datePrecision = precision, medium = medium),
+            ) { id ->
                 feedback.show("«${movie.title}» agregada a Mis películas", "Deshacer") { vm.undoSave(id) }
             }
             onClose()

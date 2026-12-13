@@ -56,7 +56,7 @@ import com.movistat.app.MovieEntry
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.Viewing
 import com.movistat.app.companionSuggestions
-import com.movistat.app.formatDay
+import com.movistat.app.formatViewing
 import com.movistat.app.placeSuggestions
 import com.movistat.app.splitTags
 import com.movistat.app.todayEpochDay
@@ -220,7 +220,7 @@ private fun DetailContent(
             Text("Sin visualizaciones registradas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         entry.viewings.forEach { v ->
-            val day = formatDay(v.dateEpochDay)
+            val day = formatViewing(v)
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -271,6 +271,7 @@ private fun ViewingSheet(
     onDismiss: () -> Unit,
 ) {
     var date by remember { mutableStateOf(initial.dateEpochDay) }
+    var precision by remember { mutableStateOf(initial.datePrecision) }
     var place by remember { mutableStateOf(initial.place) }
     var medium by remember { mutableStateOf(initial.medium) }
     var who by remember { mutableStateOf(initial.companions) }
@@ -286,7 +287,7 @@ private fun ViewingSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            DateField("Fecha", date, { date = it })
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, label = "Fecha")
             MediumChips(medium) { medium = it }
             TagsField("Lugar (cine, casa de…)", place, { place = it }, places, single = true)
             TagsField("Acompañantes", who, { who = it }, companions)
@@ -303,6 +304,7 @@ private fun ViewingSheet(
                         onSave(
                             initial.copy(
                                 dateEpochDay = date,
+                                datePrecision = precision,
                                 place = place.trim(),
                                 medium = medium,
                                 companions = who.splitTags().joinToString(", "),

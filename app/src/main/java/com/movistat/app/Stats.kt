@@ -25,6 +25,8 @@ data class Stats(
     /** Visualizaciones por mes del año (Ene..Dic), sumando todos los años considerados. */
     /** Visualizaciones sin fecha (no entran en los gráficos por tiempo). */
     val undated: Int,
+    /** Visualizaciones con solo año o mes: cuentan por año, pero no por día de la semana ni (solo año) por mes. */
+    val approximate: Int,
     val monthOfYear: List<Pair<String, Int>>,
     /** Visualizaciones por día de la semana (Lun..Dom). */
     val dayOfWeek: List<Pair<String, Int>>,
@@ -103,7 +105,8 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
     rated.forEach { buckets[it.rating - 1]++ }
 
     val timeline: List<Pair<String, Int>> = if (year != null) {
-        val perMonth = pairs.groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
+        val perMonth = pairs.filter { it.second.dateEpochDay != 0L && it.second.datePrecision <= 1 }
+            .groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
         MONTHS.mapIndexed { i, label -> label to (perMonth[i + 1] ?: 0) }
     } else {
         pairs.filter { it.second.dateEpochDay != 0L }
@@ -114,8 +117,9 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
     }
 
     val dated = pairs.filter { it.second.dateEpochDay != 0L }
-    val perMonthOfYear = dated.groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
-    val perWeekday = dated.groupingBy { java.time.LocalDate.ofEpochDay(it.second.dateEpochDay).dayOfWeek.value }.eachCount()
+    val perMonthOfYear = dated.filter { it.second.datePrecision <= 1 }
+        .groupingBy { monthOf(it.second.dateEpochDay) }.eachCount()
+    val perWeekday = dated.filter { it.second.datePrecision == 0 }.groupingBy { java.time.LocalDate.ofEpochDay(it.second.dateEpochDay).dayOfWeek.value }.eachCount()
 
     return Stats(
         movies = distinctMovies.size,
@@ -133,6 +137,7 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         releaseYears = releaseYears,
         timeline = timeline,
         undated = pairs.size - dated.size,
+        approximate = dated.count { it.second.datePrecision > 0 },
         monthOfYear = MONTHS.mapIndexed { i, label -> label to (perMonthOfYear[i + 1] ?: 0) },
         dayOfWeek = WEEKDAYS.mapIndexed { i, label -> label to (perWeekday[i + 1] ?: 0) },
         ratingBuckets = buckets,

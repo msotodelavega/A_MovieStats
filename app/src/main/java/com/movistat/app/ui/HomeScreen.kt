@@ -47,7 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movistat.app.MEDIUMS
 import com.movistat.app.MovieEntry
 import com.movistat.app.MovistatViewModel
-import com.movistat.app.formatDay
+import com.movistat.app.formatViewing
 import com.movistat.app.ratingText
 import com.movistat.app.yearOf
 import java.time.LocalDate
@@ -68,6 +68,16 @@ private fun monthLabel(epochDay: Long): String =
     } else {
         LocalDate.ofEpochDay(epochDay).format(MONTH_FORMAT).replaceFirstChar { it.uppercase() }
     }
+
+/** Encabezado de la lista cronológica según la última visualización de la película. */
+private fun feedLabel(e: MovieEntry): String {
+    val v = e.viewings.maxByOrNull { it.dateEpochDay } ?: return "Sin fecha"
+    return when {
+        v.dateEpochDay == 0L -> "Sin fecha"
+        v.datePrecision == 2 -> "${LocalDate.ofEpochDay(v.dateEpochDay).year} (sin mes)"
+        else -> monthLabel(v.dateEpochDay)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +117,7 @@ fun HomeScreen(
             val out = mutableListOf<FeedRow>()
             var last = ""
             sorted.forEach { e ->
-                val label = monthLabel(e.lastDay)
+                val label = feedLabel(e)
                 if (label != last) {
                     out += FeedRow.Header(label)
                     last = label
@@ -254,7 +264,7 @@ private fun MovieCard(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: 
                     val where = v.place.takeIf { it.isNotBlank() } ?: v.medium
                     val times = if (entry.viewings.size > 1) " · ${entry.viewings.size} veces" else ""
                     Text(
-                        "${formatDay(v.dateEpochDay)} · $where$times",
+                        "${formatViewing(v)} · $where$times",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

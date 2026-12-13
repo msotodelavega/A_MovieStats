@@ -5,6 +5,6 @@ import androidx.room.Room
 
 class MovistatApp : Application() {
     val db: AppDatabase by lazy {
-        Room.databaseBuilder(this, AppDatabase::class.java, "movistat.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        Room.databaseBuilder(this, AppDatabase::class.java, "movistat.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     }
 }

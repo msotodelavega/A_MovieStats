@@ -237,7 +237,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                                     m.actors,
                                     m.runtimeMin?.toString().orEmpty(),
                                     if (m.rating > 0) ratingText(m.rating) else "",
-                                    v?.let { formatDay(it.dateEpochDay) }.orEmpty(),
+                                    v?.let { formatViewing(it) }.orEmpty(),
                                     v?.place.orEmpty(),
                                     v?.medium.orEmpty(),
                                     v?.companions.orEmpty(),
@@ -307,7 +307,6 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
             val permits = kotlinx.coroutines.sync.Semaphore(4)
             var abort: String? = null
 
-            fun noteFor(i: FadItem) = FAD_MARK + (i.approx?.let { " · fecha aproximada ($it)" } ?: "")
 
             suspend fun finishOne(add: Int = 0, upd: Int = 0, skip: Int = 0, fail: Int = 0) {
                 _import.value = _import.value?.let {
@@ -326,7 +325,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                     return
                 }
                 var changed = false
-                val newView = mine.copy(dateEpochDay = item.day, medium = item.medium, place = item.place, notes = noteFor(item))
+                val newView = mine.copy(dateEpochDay = item.day, datePrecision = item.precision, medium = item.medium, place = item.place, notes = FAD_MARK)
                 if (newView != mine) {
                     dao.updateViewing(newView)
                     viewingsOf[movie.id] = viewingsOf[movie.id].orEmpty().map { if (it.id == mine.id) newView else it }
@@ -381,8 +380,8 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                         dao.deleteWatch(item.tmdbId)
                         val id = dao.insertMovie(movie)
                         val view = Viewing(
-                            movieId = id, dateEpochDay = item.day, medium = item.medium,
-                            place = item.place, notes = noteFor(item),
+                            movieId = id, dateEpochDay = item.day, datePrecision = item.precision,
+                            medium = item.medium, place = item.place, notes = FAD_MARK,
                         )
                         view.copy(id = dao.insertViewing(view)).let { viewingsOf[id] = listOf(it) }
                         byTmdb[item.tmdbId] = movie.copy(id = id)

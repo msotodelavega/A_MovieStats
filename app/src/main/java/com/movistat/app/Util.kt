@@ -24,6 +24,16 @@ fun todayEpochDay(): Long = LocalDate.now().toEpochDay()
 fun formatDay(epochDay: Long): String =
     if (epochDay == 0L) "Sin fecha" else LocalDate.ofEpochDay(epochDay).format(DAY_FORMAT)
 
+private val MONTH_YEAR_FORMAT = DateTimeFormatter.ofPattern("MMM yyyy", ES)
+
+/** Fecha de una visualización según su precisión: "12 dic 2026", "dic 2026", "2026" o "Sin fecha". */
+fun formatViewing(v: Viewing): String = when {
+    v.dateEpochDay == 0L -> "Sin fecha"
+    v.datePrecision == 2 -> LocalDate.ofEpochDay(v.dateEpochDay).year.toString()
+    v.datePrecision == 1 -> LocalDate.ofEpochDay(v.dateEpochDay).format(MONTH_YEAR_FORMAT)
+    else -> formatDay(v.dateEpochDay)
+}
+
 fun yearOf(epochDay: Long): Int = LocalDate.ofEpochDay(epochDay).year
 
 fun monthOf(epochDay: Long): Int = LocalDate.ofEpochDay(epochDay).monthValue

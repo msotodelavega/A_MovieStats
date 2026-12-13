@@ -65,7 +65,8 @@ object Backup {
                         .put("place", v.place)
                         .put("medium", v.medium)
                         .put("companions", v.companions)
-                        .put("notes", v.notes),
+                        .put("notes", v.notes)
+                        .put("datePrecision", v.datePrecision),
                 )
             }
             o.put("viewings", vs)
@@ -173,6 +174,7 @@ object Backup {
                         medium = v.optString("medium", "Cine"),
                         companions = v.optString("companions"),
                         notes = v.optString("notes"),
+                        datePrecision = v.optInt("datePrecision", 0),
                     ),
                 )
             }

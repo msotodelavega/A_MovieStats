@@ -42,6 +42,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
@@ -326,4 +328,79 @@ fun TmdbLinkButton(tmdbId: Long?, modifier: androidx.compose.ui.Modifier = andro
         },
         modifier = modifier,
     ) { androidx.compose.material3.Text("Ver ficha completa en TMDB") }
+}
+
+private val MONTH_NAMES = listOf(
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+)
+
+/**
+ * Fecha de una visualización con tres niveles de detalle, para las películas de las que solo
+ * se recuerda el año (o el mes y el año): día exacto, mes y año, o solo el año.
+ * [onChange] recibe el día guardado (1 del mes / 1 de enero si falta detalle) y la precisión (0, 1, 2).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ViewDateInput(
+    epochDay: Long,
+    precision: Int,
+    onChange: (Long, Int) -> Unit,
+    label: String = "Fecha en que la vi",
+) {
+    val today = java.time.LocalDate.now()
+    val base = if (epochDay == 0L) today else java.time.LocalDate.ofEpochDay(epochDay)
+    fun clamp(d: java.time.LocalDate) = if (d.isAfter(today)) today else d
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Día exacto", "Mes y año", "Solo el año").forEachIndexed { p, text ->
+                FilterChip(
+                    selected = precision == p,
+                    onClick = {
+                        val d = when (p) {
+                            0 -> base
+                            1 -> base.withDayOfMonth(1)
+                            else -> base.withDayOfYear(1)
+                        }
+                        onChange(clamp(d).toEpochDay(), p)
+                    },
+                    label = { Text(text) },
+                )
+            }
+        }
+        when (precision) {
+            0 -> DateField(label, epochDay, { onChange(it, 0) })
+            1 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DropdownChip(MONTH_NAMES[base.monthValue - 1], MONTH_NAMES) { i ->
+                    onChange(clamp(java.time.LocalDate.of(base.year, i + 1, 1)).toEpochDay(), 1)
+                }
+                YearField(base.year) { y -> onChange(clamp(java.time.LocalDate.of(y, base.monthValue, 1)).toEpochDay(), 1) }
+            }
+            else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("$label:")
+                YearField(base.year) { y -> onChange(clamp(java.time.LocalDate.of(y, 1, 1)).toEpochDay(), 2) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YearField(year: Int, onYear: (Int) -> Unit) {
+    var text by remember(year) { mutableStateOf(year.toString()) }
+    val max = java.time.LocalDate.now().year
+    OutlinedTextField(
+        value = text,
+        onValueChange = { v ->
+            val digits = v.filter { it.isDigit() }.take(4)
+            text = digits
+            val y = digits.toIntOrNull()
+            if (digits.length == 4 && y != null && y in 1888..max) onYear(y)
+        },
+        label = { Text("Año") },
+        isError = text.length == 4 && (text.toIntOrNull() ?: 0) !in 1888..max,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.width(110.dp),
+    )
 }

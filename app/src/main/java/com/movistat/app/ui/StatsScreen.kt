@@ -213,6 +213,12 @@ private fun Highlights(stats: Stats, year: Int?) {
                     HighlightLine("Mes en que más ves", "${it.first} (${it.second})")
                 }
             }
+            if (stats.approximate > 0) {
+                HighlightLine(
+                    "Con solo año o mes",
+                    "${stats.approximate} visualizaciones (cuentan por año, no por día de la semana)",
+                )
+            }
             if (stats.undated > 0) {
                 HighlightLine("Sin fecha registrada", "${stats.undated} visualizaciones (fuera de los gráficos por tiempo)")
             }

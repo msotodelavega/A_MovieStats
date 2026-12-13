@@ -110,6 +110,7 @@ private fun MovieForm(
 
     var addViewing by remember { mutableStateOf(true) }
     var date by remember { mutableStateOf(todayEpochDay()) }
+    var datePrecision by remember { mutableStateOf(0) }
     var medium by remember { mutableStateOf("Cine") }
 
     var titleError by remember { mutableStateOf(false) }
@@ -141,6 +142,7 @@ private fun MovieForm(
             Viewing(
                 movieId = 0,
                 dateEpochDay = date,
+                datePrecision = datePrecision,
                 medium = medium,
             )
         } else {
@@ -235,7 +237,7 @@ private fun MovieForm(
                 Switch(checked = addViewing, onCheckedChange = { addViewing = it })
             }
             if (addViewing) {
-                DateField("Fecha en que la vi", date, { date = it })
+                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p })
                 MediumChips(medium) { medium = it }
             }
         }

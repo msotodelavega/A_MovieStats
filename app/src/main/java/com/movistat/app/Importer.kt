@@ -13,8 +13,8 @@ data class FadItem(
     val review: String,
     /** Día (epoch day) de la visualización; 0 = no se conoce. */
     val day: Long,
-    /** "mes" o "año" si la fecha original era incompleta; null si es exacta o desconocida. */
-    val approx: String?,
+    /** 0 = día exacto o desconocido, 1 = solo mes, 2 = solo año. */
+    val precision: Int,
     val medium: String,
     val place: String,
 )
@@ -65,7 +65,7 @@ object FadImport {
         return (watched.keys + reviews.keys).map { id ->
             val w = watched[id]
             val r = reviews[id]
-            val (day, approx) = parseDate(w?.get("watchedDate").orEmpty())
+            val (day, precision) = parseDate(w?.get("watchedDate").orEmpty())
             val (medium, place) = mediumOf(w?.get("videoSource").orEmpty())
             val raw = r?.get("review.rating")?.toDoubleOrNull()
             val isPercent = r?.get("review.ratingType").let { it == null || it.isEmpty() || it.equals("PERCENTAGE", true) }
@@ -75,7 +75,7 @@ object FadImport {
                 percent = if (raw != null && isPercent) raw.toInt() else null,
                 review = r?.get("review.review").orEmpty(),
                 day = day,
-                approx = approx,
+                precision = precision,
                 medium = medium,
                 place = place,
             )
@@ -87,17 +87,17 @@ object FadImport {
     private val YEAR = Regex("""^(\d{4})$""")
 
     /** "2019-10-10T04:00-05:00[America/Bogota]" -> día local; "2019-10" -> 1 oct (aprox. mes); "2006" -> 1 ene (aprox. año). */
-    fun parseDate(s: String): Pair<Long, String?> {
+    fun parseDate(s: String): Pair<Long, Int> {
         val t = s.trim()
         return runCatching {
             FULL.find(t)?.let { m ->
-                LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()).toEpochDay() to null
+                LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()).toEpochDay() to 0
             } ?: MONTH.matchEntire(t)?.let { m ->
-                LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), 1).toEpochDay() to "mes"
+                LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), 1).toEpochDay() to 1
             } ?: YEAR.matchEntire(t)?.let { m ->
-                LocalDate.of(m.groupValues[1].toInt(), 1, 1).toEpochDay() to "año"
-            } ?: (0L to null)
-        }.getOrDefault(0L to null)
+                LocalDate.of(m.groupValues[1].toInt(), 1, 1).toEpochDay() to 2
+            } ?: (0L to 0)
+        }.getOrDefault(0L to 0)
     }
 
     /** Fuente de MoviesFad -> (medio de MoviStat, lugar). */
