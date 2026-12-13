@@ -656,6 +656,37 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
      * Completa, una sola vez por película, los datos nuevos (país y reparto ampliado) de las
      * películas que se registraron antes de que la app los guardara. No toca nada más.
      */
+    private var kwBackfilling = false
+
+    /** Rellena los temas (palabras clave de TMDB) de las películas registradas antes; una consulta por película. */
+    fun backfillKeywords() {
+        val key = _apiKey.value
+        if (key.isBlank() || kwBackfilling) return
+        val done = prefs.getStringSet("kw_done", emptySet()).orEmpty().toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.keywords.isBlank() && it.tmdbId.toString() !in done }
+        if (todo.isEmpty()) return
+        kwBackfilling = true
+        viewModelScope.launch {
+            var n = 0
+            try {
+                for (m in todo) {
+                    try {
+                        val kws = Tmdb.keywords(key, m.tmdbId!!)
+                        val current = dao.getMovie(m.id) ?: continue
+                        if (kws.isNotEmpty()) dao.updateMovie(current.copy(keywords = Tmdb.encodeKeywords(kws)))
+                        done += m.tmdbId.toString()
+                        if (++n % 20 == 0) prefs.edit().putStringSet("kw_done", done).apply()
+                    } catch (e: TmdbException) {
+                        if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
+                    }
+                }
+            } finally {
+                prefs.edit().putStringSet("kw_done", done).apply()
+                kwBackfilling = false
+            }
+        }
+    }
+
     private val collectionCache = mutableMapOf<Long, TmdbCollection>()
 
     /** Colección de TMDB (en caché); guarda también cuántas películas estrenadas tiene. */
@@ -696,6 +727,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                                 altTitle = d.altTitle.ifBlank { current.altTitle },
                                 collectionId = d.collectionId,
                                 collectionName = d.collectionName,
+                                keywords = d.keywords.ifBlank { current.keywords },
                                 actors = (have + extra).joinToString(", "),
                             ),
                         )

@@ -93,7 +93,7 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
     // Completa país y reparto de las películas registradas antes de que la app los guardara.
     val loaded = vm.entries.collectAsStateWithLifecycle().value != null
     val key = vm.apiKey.collectAsStateWithLifecycle().value
-    LaunchedEffect(loaded, key) { if (loaded) { vm.backfillDetails(); vm.retitleLatam(); vm.runAutoBackup() } }
+    LaunchedEffect(loaded, key) { if (loaded) { vm.backfillDetails(); vm.backfillKeywords(); vm.retitleLatam(); vm.runAutoBackup() } }
 
     val importState = vm.importState.collectAsStateWithLifecycle().value
 

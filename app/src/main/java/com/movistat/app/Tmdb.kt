@@ -167,6 +167,33 @@ object Tmdb {
         return TmdbCollection(id, j.optString("name"), parts.sortedBy { it.date.ifBlank { "9999" } })
     }
 
+    private fun parseKeywords(o: JSONObject?): List<Pair<Long, String>> {
+        val a = o?.optJSONArray("keywords") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .map { it.getLong("id") to it.optString("name") }.filter { it.second.isNotBlank() }
+    }
+
+    fun encodeKeywords(list: List<Pair<Long, String>>): String =
+        list.take(20).joinToString(";") { "${it.first}:${it.second.replace(";", " ").replace(":", " ")}" }
+
+    /** Palabras clave (temas) de una película. */
+    suspend fun keywords(key: String, id: Long): List<Pair<Long, String>> =
+        parseKeywords(get(key, "/movie/$id/keywords", emptyMap()))
+
+    /** Lo mejor valorado de un tema (palabra clave). */
+    suspend fun byKeyword(key: String, keywordId: Long, page: Int): List<TmdbItem> =
+        fetchItems(
+            key,
+            "/discover/movie",
+            mapOf(
+                "with_keywords" to keywordId.toString(),
+                "sort_by" to "vote_average.desc",
+                "vote_count.gte" to "300",
+                "include_adult" to "false",
+                "page" to page.toString(),
+            ),
+        )
+
     /** Plataformas de streaming de un país, de la más popular a la menos. */
     suspend fun providerList(key: String, region: String): List<Pair<Int, String>> {
         val arr = get(key, "/watch/providers/movie", mapOf("watch_region" to region)).optJSONArray("results")
@@ -203,7 +230,7 @@ object Tmdb {
     }
 
     suspend fun details(key: String, id: Long): TmdbDetails {
-        val j = get(key, "/movie/$id", mapOf("append_to_response" to "credits"))
+        val j = get(key, "/movie/$id", mapOf("append_to_response" to "credits,keywords"))
         val credits = j.optJSONObject("credits")
 
         val actors = buildList {
@@ -250,12 +277,14 @@ object Tmdb {
         } catch (e: TmdbException) {
         }
         val alt = listOf(orig, enTitle).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" | ")
+        val kws = parseKeywords(j.optJSONObject("keywords"))
         val col = j.optJSONObject("belongs_to_collection")
         val movie = Movie(
             title = title,
             altTitle = alt,
             collectionId = col?.optLong("id")?.takeIf { it > 0 },
             collectionName = col?.optString("name").orEmpty(),
+            keywords = encodeKeywords(kws),
             year = j.optString("release_date").take(4).toIntOrNull(),
             director = directors.joinToString(", "),
             genres = genres.filter { it.isNotBlank() }.joinToString(", "),

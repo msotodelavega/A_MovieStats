@@ -40,6 +40,15 @@ object Recommender {
 
     private fun names(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
+    /** Palabras clave de TMDB que no describen el argumento. */
+    private val GENERIC_KEYWORDS = setOf(
+        "duringcreditsstinger", "aftercreditsstinger", "woman director", "sequel", "remake",
+        "based on novel or book", "short film", "independent film", "anthology",
+    )
+
+    /** Temas de las candidatas ya consultados (sobreviven entre "Actualizar"). */
+    private val kwCache = java.util.concurrent.ConcurrentHashMap<Long, List<Pair<Long, String>>>()
+
     class Profile(
         val prefs: Map<MovieEntry, Double>,
         val genreAff: Map<Int, Double>,
@@ -48,6 +57,11 @@ object Recommender {
         val actors: List<Pair<String, Int>>,
         val seeds: List<Pair<MovieEntry, Double>>,
         val rated: Int,
+        /** Afinidad por tema (id de palabra clave); solo temas con 2 o más películas tuyas. */
+        val keywordAff: Map<Long, Double> = emptyMap(),
+        val keywordNames: Map<Long, String> = emptyMap(),
+        /** Temas favoritos, para buscar películas nuevas. */
+        val topKeywords: List<Long> = emptyList(),
     ) {
         val topGenres: List<Int> get() = genreAff.entries.sortedByDescending { it.value }.map { it.key }
     }
@@ -95,6 +109,17 @@ object Recommender {
             .entries.sortedByDescending { it.value.first }.take(4)
             .map { it.key to it.value.second }
 
+        // Temas (palabras clave de TMDB), sin las genéricas que no dicen nada del argumento.
+        val kwNames = HashMap<Long, String>()
+        entries.forEach { e -> e.movie.keywordList().forEach { (id, n) -> kwNames[id] = n } }
+        val kwStats = affinity(
+            { e -> e.movie.keywordList().filter { it.second.lowercase() !in GENERIC_KEYWORDS }.map { it.first } },
+            2.0,
+        ).filter { it.value.second >= 2 }
+        val keywordAff = kwStats.mapValues { it.value.first }
+        val topKeywords = kwStats.entries.filter { it.value.second >= 3 && it.value.first > 0.3 }
+            .sortedByDescending { it.value.first }.take(4).map { it.key }
+
         // Semillas: tus películas mejor valoradas (con un empujón a las vistas hace poco). Las 8 primeras fijas
         // y 6 más que rotan en cada "Actualizar", para descubrir cosas distintas.
         val today = LocalDate.now().toEpochDay()
@@ -109,13 +134,14 @@ object Recommender {
         val pool = ranked.drop(8).take(60).shuffled(kotlin.random.Random(round))
         val seeds = fixed + pool.take(6)
 
-        return Profile(prefs, genreAff, decadeAff, directors, actors, seeds, ratings.size)
+        return Profile(prefs, genreAff, decadeAff, directors, actors, seeds, ratings.size, keywordAff, kwNames, topKeywords)
     }
 
     private class Cand(val item: TmdbItem) {
         var collab = 0.0
         var person = 0.0
         var genreBoost = 0.0
+        var kwBoost = 0.0
         val reasons = HashMap<String, Double>()
         fun reason(r: String, w: Double) { reasons[r] = (reasons[r] ?: 0.0) + w }
     }
@@ -203,21 +229,41 @@ object Recommender {
             }
         }
 
+        // 4. Lo mejor de tus temas favoritos (palabras clave).
+        prof.topKeywords.take(3).forEach { kw ->
+            jobs += async {
+                val list = call { Tmdb.byKeyword(key, kw, page = 1 + round % 2) } ?: return@async
+                val label = "Tema: ${prof.keywordNames[kw] ?: "afín"}"
+                list.forEach { add(it) { c -> c.kwBoost += 0.5; c.reason(label, 0.4) } }
+            }
+        }
+
         onProgress("Buscando películas para ti…")
         jobs.awaitAll()
         if (okCalls == 0) lastError?.let { throw it }
 
+        // Temas de las mejores candidatas (una consulta por película, en caché).
+        onProgress("Analizando temas…")
+        val pre = rank(prof, cands.values.toList(), kwCache).take(90)
+        if (prof.keywordAff.isNotEmpty()) {
+            pre.map { it.first.item.id }.filter { it !in kwCache }.map { id ->
+                async { call { Tmdb.keywords(key, id) }?.let { kwCache[id] = it } }
+            }.awaitAll()
+        }
+
         onProgress("Ordenando…")
-        score(prof, cands.values.toList())
+        diversify(rank(prof, cands.values.toList(), kwCache))
     }
 
-    private fun score(prof: Profile, cands: List<Cand>): List<Rec> {
+    private fun rank(prof: Profile, cands: List<Cand>, kw: Map<Long, List<Pair<Long, String>>>): List<Pair<Cand, Double>> {
         val today = LocalDate.now().toString()
         val valid = cands.filter { c ->
             val it = c.item
             it.votes >= 30 && it.date.isNotBlank() && it.date <= today && it.posterPath != null && 10770 !in it.genreIds
         }
         if (valid.isEmpty()) return emptyList()
+        val kMin = prof.keywordAff.values.minOrNull() ?: 0.0
+        val kMax = prof.keywordAff.values.maxOrNull() ?: 1.0
 
         val maxCollab = valid.maxOf { it.collab }.coerceAtLeast(1e-6)
         val maxPerson = valid.maxOf { it.person }.coerceAtLeast(1e-6)
@@ -234,16 +280,31 @@ object Recommender {
             val genreFit = if (gs.isEmpty()) 0.3 else norm(0.6 * gs.average() + 0.4 * gs.min(), gMin, gMax)
             val decadeFit = it.year?.let { y -> prof.decadeAff[y / 10 * 10]?.let { v -> norm(v, dMin, dMax) } } ?: 0.3
             val quality = ((it.rating - 5.5) / 3.0).coerceIn(0.0, 1.0) * min(1.0, log10(it.votes + 1.0) / 3.5)
-            val sources = listOf(c.collab > 0, c.person > 0, c.genreBoost > 0).count { s -> s }
-            val score = 0.38 * sqrt(c.collab / maxCollab) +
-                0.17 * (c.person / maxPerson) +
-                0.20 * genreFit +
-                0.07 * decadeFit +
-                0.13 * quality +
+            val sources = listOf(c.collab > 0, c.person > 0, c.genreBoost > 0, c.kwBoost > 0).count { s -> s }
+            // Tema: media de tus 3 temas más afines que comparte la película (neutral si no hay datos).
+            val matched = (kw[it.id] ?: emptyList()).mapNotNull { (id, _) -> prof.keywordAff[id]?.let { a -> id to a } }
+                .sortedByDescending { p -> p.second }.take(3)
+            val kwFit = if (matched.isEmpty()) 0.3 else norm(matched.map { p -> p.second }.average(), kMin, kMax)
+            if (matched.isNotEmpty() && kwFit > 0.55) {
+                val name = kw[it.id]?.firstOrNull { p -> p.first == matched.first().first }?.second
+                if (name != null) c.reasons["Tema: $name"] = 0.5 * kwFit
+            }
+            val score = 0.33 * sqrt(c.collab / maxCollab) +
+                0.15 * (c.person / maxPerson) +
+                0.17 * genreFit +
+                0.06 * decadeFit +
+                0.11 * quality +
+                0.12 * kwFit +
                 0.05 * (sources - 1) +
-                0.03 * min(1.0, ln(1.0 + c.genreBoost))
+                0.03 * min(1.0, ln(1.0 + c.genreBoost)) +
+                0.03 * min(1.0, ln(1.0 + c.kwBoost))
             c to score
         }.sortedByDescending { it.second }
+        return scored
+    }
+
+    private fun diversify(scored: List<Pair<Cand, Double>>): List<Rec> {
+        if (scored.isEmpty()) return emptyList()
 
         // Reordenado con diversidad: penaliza repetir el mismo motivo.
         val used = HashMap<String, Int>()

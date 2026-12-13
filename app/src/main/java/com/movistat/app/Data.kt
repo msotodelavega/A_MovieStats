@@ -41,6 +41,8 @@ data class Movie(
     /** Colección (saga) de TMDB a la que pertenece. */
     val collectionId: Long? = null,
     val collectionName: String = "",
+    /** Palabras clave (temas) de TMDB: "id:nombre;id:nombre". */
+    val keywords: String = "",
 )
 
 /** Película guardada para ver más adelante ("Por ver"). El póster es la ruta remota de TMDB. */
@@ -145,7 +147,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 7, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 8, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }
@@ -173,6 +175,12 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE movies ADD COLUMN keywords TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE movies ADD COLUMN collectionId INTEGER")
@@ -191,3 +199,10 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE viewings ADD COLUMN minuteOfDay INTEGER NOT NULL DEFAULT -1")
     }
 }
+
+/** Palabras clave de la película como (id, nombre). */
+fun Movie.keywordList(): List<Pair<Long, String>> =
+    keywords.split(';').mapNotNull { p ->
+        val id = p.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+        id to p.substringAfter(':')
+    }
