@@ -137,7 +137,7 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         actors = rank { it.actors.splitTags() },
         platforms = rankViewings { if (isPlatform(it)) it.place.trim() else "" },
         places = rankViewings { if (isPlatform(it)) "" else it.place.trim() },
-        mediums = rankViewings { it.medium },
+        mediums = rankViewings { it.medium.ifBlank { "Sin especificar" } },
         countries = rank { it.country.splitTags() },
         decades = decades,
         durations = durations,

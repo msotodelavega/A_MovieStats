@@ -293,7 +293,7 @@ fun DateField(
 fun MediumChips(selected: String, onSelect: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MEDIUMS.forEach { m ->
-            FilterChip(selected = selected == m, onClick = { onSelect(m) }, label = { Text(m) })
+            FilterChip(selected = selected == m, onClick = { onSelect(if (selected == m) "" else m) }, label = { Text(m) })
         }
     }
 }

@@ -124,7 +124,11 @@ fun HomeScreen(
             .filter { q.isEmpty() || it.searchText.contains(q, ignoreCase = true) }
             .filter { !onlyFav || it.movie.favorite }
             .filter { !onlyThisYear || it.viewings.any { v -> yearOf(v.dateEpochDay) == thisYear } }
-            .filter { medium == 0 || it.viewings.any { v -> v.medium == MEDIUMS[medium - 1] } }
+            .filter {
+                medium == 0 || it.viewings.any { v ->
+                    if (medium > MEDIUMS.size) v.medium.isBlank() else v.medium == MEDIUMS[medium - 1]
+                }
+            }
             .filter { genre == null || it.movie.genres.splitTags().contains(genre) }
             .filter { decade == null || it.movie.year?.let { y -> y / 10 * 10 } == decade }
             .filter {
@@ -193,8 +197,8 @@ fun HomeScreen(
                 }
                 item {
                     DropdownChip(
-                        label = if (medium == 0) "Medio: todos" else "Medio: ${MEDIUMS[medium - 1]}",
-                        options = listOf("Todos") + MEDIUMS,
+                        label = if (medium == 0) "Medio: todos" else "Medio: ${(MEDIUMS + "Sin especificar")[medium - 1]}",
+                        options = listOf("Todos") + MEDIUMS + "Sin especificar",
                     ) { medium = it }
                 }
                 item {
@@ -324,8 +328,8 @@ private fun MovieTile(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: 
             overflow = TextOverflow.Ellipsis,
         )
         val sub = entry.viewings.firstOrNull()?.let { v ->
-            val where = v.place.takeIf { it.isNotBlank() } ?: v.medium
-            "${formatViewing(v)} · $where"
+            listOfNotNull(formatViewing(v), (v.place.takeIf { it.isNotBlank() } ?: v.medium).takeIf { it.isNotBlank() })
+                .joinToString(" · ")
         } ?: m.year?.toString()
         if (sub != null) {
             Text(

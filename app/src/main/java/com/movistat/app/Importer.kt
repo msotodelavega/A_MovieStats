@@ -117,6 +117,7 @@ object FadImport {
             "movistar" -> "Movistar TV"
             else -> s.split('_', '-').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
         }
+        source.isBlank() -> "" to "" // MoviesFad no sabe dónde se vio: queda vacío, no "Otro"
         else -> "Otro" to ""
     }
 

@@ -171,7 +171,7 @@ object Backup {
                         movieId = id,
                         dateEpochDay = v.optLong("dateEpochDay"),
                         place = v.optString("place"),
-                        medium = v.optString("medium", "Cine"),
+                        medium = v.optString("medium", ""),
                         companions = v.optString("companions"),
                         notes = v.optString("notes"),
                         datePrecision = v.optInt("datePrecision", 0),
