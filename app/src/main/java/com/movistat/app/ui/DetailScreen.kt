@@ -249,6 +249,7 @@ private fun DetailContent(
     editing?.let { v ->
         ViewingSheet(
             initial = v,
+            releaseYear = movie.year,
             places = all.placeSuggestions(),
             companions = all.companionSuggestions(),
             onSave = {
@@ -265,6 +266,7 @@ private fun DetailContent(
 @Composable
 private fun ViewingSheet(
     initial: Viewing,
+    releaseYear: Int?,
     places: List<String>,
     companions: List<String>,
     onSave: (Viewing) -> Unit,
@@ -287,7 +289,7 @@ private fun ViewingSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, label = "Fecha")
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, label = "Fecha", releaseYear = releaseYear)
             MediumChips(medium) { medium = it }
             PlatformChips(medium, place) { place = it }
             TagsField("Lugar (cine, casa de…)", place, { place = it }, places, single = true)

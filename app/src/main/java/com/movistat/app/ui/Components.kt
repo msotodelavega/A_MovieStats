@@ -379,6 +379,8 @@ fun ViewDateInput(
     precision: Int,
     onChange: (Long, Int) -> Unit,
     label: String = "Fecha en que la vi",
+    /** Año de estreno de la película: si se da, aparece el atajo "Año de estreno". */
+    releaseYear: Int? = null,
 ) {
     val today = java.time.LocalDate.now()
     val base = if (epochDay == 0L) today else java.time.LocalDate.ofEpochDay(epochDay)
@@ -398,6 +400,13 @@ fun ViewDateInput(
                         onChange(clamp(d).toEpochDay(), p)
                     },
                     label = { Text(text) },
+                )
+            }
+            if (releaseYear != null && releaseYear <= today.year) {
+                FilterChip(
+                    selected = precision == 2 && base.year == releaseYear,
+                    onClick = { onChange(clamp(java.time.LocalDate.of(releaseYear, 1, 1)).toEpochDay(), 2) },
+                    label = { Text("Año de estreno ($releaseYear)") },
                 )
             }
         }

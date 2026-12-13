@@ -239,7 +239,7 @@ private fun MovieForm(
                 Switch(checked = addViewing, onCheckedChange = { addViewing = it })
             }
             if (addViewing) {
-                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p })
+                ViewDateInput(date, datePrecision, { d, p -> date = d; datePrecision = p }, releaseYear = year.toIntOrNull())
                 MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
                 PlatformChips(medium, place) { place = it }
             }

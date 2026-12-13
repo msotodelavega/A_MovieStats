@@ -72,7 +72,7 @@ fun QuickAddSheet(
                 }
             }
             RatingInput(rating, onChange = { rating = it })
-            ViewDateInput(date, precision, { d, p -> date = d; precision = p })
+            ViewDateInput(date, precision, { d, p -> date = d; precision = p }, releaseYear = movie.year)
             MediumChips(medium) { medium = it; if (it != "Streaming") place = "" }
             PlatformChips(medium, place) { place = it }
             Button(onClick = { onSave(rating, date, precision, medium, place) }, modifier = Modifier.fillMaxWidth()) { Text("Guardar") }
