@@ -100,6 +100,9 @@ private val SORTS = listOf(
 private const val MAX_PAGES = 500
 private val MODES = listOf("Película", "Actor / actriz", "Director")
 
+/** Nombres cortos de las listas para que quepan juntas en pantalla. */
+private val TAB_LABELS = listOf("Recientes", "Populares", "Próximos", "Todas")
+
 private val FULL_WIDTH: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
 private const val TMDB_API_URL = "https://www.themoviedb.org/settings/api"
@@ -350,40 +353,47 @@ fun CatalogScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (browsing) {
+                    if (browsing) {
+                        // Las cuatro listas caben siempre en una sola fila.
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             Tmdb.LISTS.forEachIndexed { i, list ->
-                                item {
-                                    FilterChip(
-                                        selected = s.tab == i,
-                                        onClick = { s.tab = i },
-                                        label = { Text(list.second) },
-                                    )
-                                }
-                                // Con "Todas las películas" se elige el orden junto a la pestaña.
-                                if (list.first == "all" && s.tab == i) {
-                                    item {
-                                        DropdownChip(
-                                            label = SORTS[s.sortIdx].second,
-                                            options = SORTS.map { it.second },
-                                        ) { s.sortIdx = it }
-                                    }
-                                }
+                                FilterChip(
+                                    selected = s.tab == i,
+                                    onClick = { s.tab = i },
+                                    label = {
+                                        Text(
+                                            TAB_LABELS.getOrElse(i) { list.second },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
-                        } else {
-                            if (s.mode != 0) {
-                                item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.changeMode(0) } }
+                        }
+                        // Con "Todas" se elige el orden en una fila aparte.
+                        if (Tmdb.LISTS[s.tab].first == "all") {
+                            DropdownChip(
+                                label = "Orden: " + SORTS[s.sortIdx].second,
+                                options = SORTS.map { it.second },
+                            ) { s.sortIdx = it }
+                        }
+                    } else LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (s.mode != 0) {
+                            item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.changeMode(0) } }
+                        }
+                        if (year != null) item { ClosableChip("Año $year") { s.yearText = "" } }
+                        genres.forEach { g ->
+                            item {
+                                val name = Tmdb.GENRES.firstOrNull { it.id == g }?.name ?: "Género"
+                                ClosableChip(name) { s.genres = s.genres - g }
                             }
-                            if (year != null) item { ClosableChip("Año $year") { s.yearText = "" } }
-                            genres.forEach { g ->
-                                item {
-                                    val name = Tmdb.GENRES.firstOrNull { it.id == g }?.name ?: "Género"
-                                    ClosableChip(name) { s.genres = s.genres - g }
-                                }
-                            }
-                            s.providers.forEach { id ->
-                                item { ClosableChip(s.providerNames[id] ?: "Plataforma") { s.providers = s.providers - id } }
-                            }
+                        }
+                        s.providers.forEach { id ->
+                            item { ClosableChip(s.providerNames[id] ?: "Plataforma") { s.providers = s.providers - id } }
                         }
                     }
                 }
