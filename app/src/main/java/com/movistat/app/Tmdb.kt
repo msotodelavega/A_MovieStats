@@ -139,7 +139,15 @@ object Tmdb {
         }
         if (year != null) p["primary_release_year"] = year.toString()
         if (genres.isNotEmpty()) p["with_genres"] = genres.joinToString(",")
-        if (sort.startsWith("vote_average")) p["vote_count.gte"] = "300"
+        // Para ordenar por nota hace falta un mínimo de votos; con filtros estrechos (un país, una
+        // plataforma) se baja, porque si no quedan muy pocas películas (Colombia: 5 con 300 votos, 66 con 25).
+        if (sort.startsWith("vote_average")) {
+            p["vote_count.gte"] = when {
+                country != null -> "25"
+                providers.isNotEmpty() -> "100"
+                else -> "300"
+            }
+        }
         if (sort.startsWith("title")) p["vote_count.gte"] = "1"
         if (sort.startsWith("primary_release_date")) {
             p["vote_count.gte"] = "10"
