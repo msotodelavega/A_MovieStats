@@ -57,7 +57,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movistat.app.MovieEntry
 import com.movistat.app.MovistatViewModel
 import com.movistat.app.Viewing
-import com.movistat.app.castSplit
 import com.movistat.app.companionSuggestions
 import com.movistat.app.formatViewing
 import com.movistat.app.placeSuggestions
@@ -234,12 +233,8 @@ private fun DetailContent(
                 }
             }
         }
-        val (onScreen, voices) = movie.castSplit()
-        if (onScreen.isNotEmpty()) {
-            Text("Reparto: ${onScreen.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
-        }
-        if (voices.isNotEmpty()) {
-            Text("Voces: ${voices.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+        if (movie.actors.isNotBlank()) {
+            Text("Reparto: ${movie.actors}", style = MaterialTheme.typography.bodyMedium)
         }
         val colId = movie.collectionId
         if (colId != null && movie.collectionName.isNotBlank()) {
