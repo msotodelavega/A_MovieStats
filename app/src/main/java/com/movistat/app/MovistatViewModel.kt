@@ -374,7 +374,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                         existing.id
                     } else {
                         created = true
-                        dao.insertMovie(movie)
+                        dao.insertMovie(movie.copy(addedAt = System.currentTimeMillis()))
                     }
                 } else {
                     dao.updateMovie(movie)
@@ -575,6 +575,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                 val newMovie = movie.copy(
                     rating = if (movie.rating == 0 && rating > 0) rating else movie.rating,
                     review = if (movie.review.isBlank() && item.review.isNotBlank()) item.review else movie.review,
+                    addedAt = if (movie.addedAt == 0L && item.createdAt > 0) item.createdAt else movie.addedAt,
                 )
                 if (newMovie != movie) {
                     dao.updateMovie(newMovie)
@@ -611,6 +612,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                     rating = FadImport.toRating(item.percent),
                     review = item.review,
                     posterPath = d.posterPath?.let { "${Tmdb.IMAGE_BASE}w500$it" },
+                    addedAt = item.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
                 )
                 lock.withLock {
                     val already = byTmdb[item.tmdbId]

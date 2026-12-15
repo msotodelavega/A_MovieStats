@@ -64,6 +64,7 @@ object Backup {
             o.put("collectionName", m.collectionName)
             o.put("keywords", m.keywords)
             o.put("voiceActors", m.voiceActors)
+            o.put("addedAt", m.addedAt)
             m.posterPath?.let { p ->
                 if (p.startsWith("http")) {
                     o.put("posterUrl", p)
@@ -238,6 +239,7 @@ object Backup {
                 collectionName = o.optString("collectionName"),
                 keywords = o.optString("keywords"),
                 voiceActors = o.optString("voiceActors"),
+                addedAt = o.optLong("addedAt", 0L),
             )
             movie.posterPath?.let { usedPosters += it }
             val id = dao.insertMovie(movie)

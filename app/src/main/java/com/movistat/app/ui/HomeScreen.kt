@@ -66,7 +66,7 @@ import java.util.Locale
 
 /** Opciones del filtro de nota (en medias estrellas: 9 = 4.5★). */
 private val RATING_FILTERS = listOf("Todas" to 0, "★ 4.5 o más" to 9, "★ 4 o más" to 8, "★ 3 o más" to 6, "Sin calificar" to -1)
-private val SORTS = listOf("Recientes", "Mejor calificadas", "Título", "Año")
+private val SORTS = listOf("Recientes", "Mejor calificadas", "Título", "Año", "Agregadas")
 private val MONTH_FORMAT = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("es"))
 
 private sealed interface FeedRow {
@@ -146,7 +146,8 @@ fun HomeScreen(
                 compareByDescending<MovieEntry> { it.movie.rating }.thenByDescending { it.lastDay },
             )
             2 -> filtered.sortedBy { it.movie.title.lowercase() }
-            else -> filtered.sortedByDescending { it.movie.year ?: 0 }
+            3 -> filtered.sortedByDescending { it.movie.year ?: 0 }
+            else -> filtered.sortedWith(compareByDescending<MovieEntry> { it.movie.addedAt }.thenByDescending { it.movie.id })
         }
         if (sort != 0) {
             sorted.map { FeedRow.Item(it) }

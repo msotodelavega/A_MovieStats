@@ -19,6 +19,8 @@ data class FadItem(
     val place: String,
     /** Hora de la vista (minutos desde medianoche) si MoviesFad la trae; -1 = sin hora. */
     val minute: Int = -1,
+    /** Cuándo se registró en MoviesFad (epoch millis); 0 = se desconoce. */
+    val createdAt: Long = 0,
 )
 
 /** Progreso de una importación. [visible] = si se muestra el cuadro de avance. */
@@ -80,6 +82,7 @@ object FadImport {
                 precision = precision,
                 medium = medium,
                 place = place,
+                createdAt = runCatching { java.time.Instant.parse(w?.get("createTimestamp").orEmpty()).toEpochMilli() }.getOrDefault(0L),
                 minute = if (precision == 0) parseMinute(w?.get("watchedDate").orEmpty()) else -1,
             )
         }

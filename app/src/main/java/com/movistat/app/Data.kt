@@ -45,6 +45,8 @@ data class Movie(
     val keywords: String = "",
     /** Actores que figuran como voz ("(voice)" en TMDB); también están en [actors]. */
     val voiceActors: String = "",
+    /** Cuándo se agregó a la app (epoch millis); 0 = se desconoce (películas anteriores). */
+    val addedAt: Long = 0,
 )
 
 /** Película guardada para ver más adelante ("Por ver"). El póster es la ruta remota de TMDB. */
@@ -158,7 +160,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 9, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 10, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }
@@ -183,6 +185,12 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE viewings ADD COLUMN datePrecision INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE movies ADD COLUMN addedAt INTEGER NOT NULL DEFAULT 0")
     }
 }
 
