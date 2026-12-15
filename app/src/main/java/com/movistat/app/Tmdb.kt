@@ -73,6 +73,34 @@ object Tmdb {
         TmdbGenre(53, "Suspense"), TmdbGenre(10752, "Bélica"), TmdbGenre(37, "Western"),
     )
 
+    /** Id de género a partir de su nombre en español (con los alias que usa TMDB en las fichas). */
+    fun genreIdByName(name: String): Int? {
+        val n = name.trim().lowercase()
+        return GENRES.firstOrNull { it.name.lowercase() == n }?.id
+            ?: mapOf("thriller" to 53, "ciencia-ficción" to 878, "película de tv" to 10770)[n]
+    }
+
+    private val COUNTRY_CODES: Map<String, String> by lazy {
+        val m = HashMap<String, String>()
+        java.util.Locale.getISOCountries().forEach { c ->
+            m.putIfAbsent(java.util.Locale("", c).getDisplayCountry(java.util.Locale("es")).replace(",", "").lowercase(), c)
+        }
+        java.util.Locale.getISOCountries().forEach { c ->
+            m.putIfAbsent(java.util.Locale("", c).getDisplayCountry(java.util.Locale.ENGLISH).replace(",", "").lowercase(), c)
+        }
+        m
+    }
+
+    /** Código ISO de un país a partir de su nombre (en español o inglés), o null. */
+    fun countryCode(name: String): String? = COUNTRY_CODES[name.trim().lowercase()]
+
+    /** Todos los países (código, nombre en español), ordenados por nombre. */
+    fun countryList(): List<Pair<String, String>> =
+        java.util.Locale.getISOCountries()
+            .map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale("es")) }
+            .filter { it.second.isNotBlank() }
+            .sortedBy { it.second }
+
     suspend fun search(key: String, query: String, year: Int?, page: Int): List<TmdbItem> {
         val p = mutableMapOf("query" to query, "include_adult" to "false", "page" to page.toString())
         if (year != null) p["primary_release_year"] = year.toString()
@@ -101,6 +129,7 @@ object Tmdb {
     suspend fun discover(
         key: String, year: Int?, genres: Set<Int>, sort: String, page: Int,
         providers: Set<Int> = emptySet(), region: String = "CO",
+        decade: Int? = null, country: String? = null,
     ): List<TmdbItem> {
         val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
         if (providers.isNotEmpty()) {
@@ -116,6 +145,12 @@ object Tmdb {
             p["vote_count.gte"] = "10"
             p["primary_release_date.lte"] = LocalDate.now().toString()
         }
+        if (decade != null) {
+            p["primary_release_date.gte"] = "$decade-01-01"
+            val end = "${decade + 9}-12-31"
+            p["primary_release_date.lte"] = p["primary_release_date.lte"]?.let { minOf(it, end) } ?: end
+        }
+        if (country != null) p["with_origin_country"] = country
         return fetchItems(key, "/discover/movie", p)
     }
 

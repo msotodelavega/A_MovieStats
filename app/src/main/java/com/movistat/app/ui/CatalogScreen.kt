@@ -149,8 +149,8 @@ fun CatalogScreen(
     val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
     val genres = s.genres
     val region by vm.region.collectAsStateWithLifecycle()
-    val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty()
-    val activeCount = listOf(year != null, genres.isNotEmpty(), s.providers.isNotEmpty(), s.hideSeen, s.mode != 0).count { it }
+    val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty() || s.decade != null || s.country != null
+    val activeCount = listOf(year != null, genres.isNotEmpty(), s.providers.isNotEmpty(), s.decade != null, s.country != null, s.hideSeen, s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
     val seenIds = remember(entries) { entries.orEmpty().mapNotNull { it.movie.tmdbId }.toHashSet() }
     val shown = if (s.hideSeen) s.results.filter { it.id !in seenIds } else s.results
@@ -162,7 +162,7 @@ fun CatalogScreen(
         // Se leen los filtros actuales del estado (no los capturados al componer).
         val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
         val genres = s.genres
-        val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty()
+        val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty() || s.decade != null || s.country != null
         if (s.query.isNotBlank()) {
             // La búsqueda de TMDB no filtra por género: se filtra aquí y se piden
             // más páginas hasta reunir resultados suficientes.
@@ -179,7 +179,7 @@ fun CatalogScreen(
             return Fetched(acc, page, more)
         }
         val raw = when {
-            filtersActive -> Tmdb.discover(key, year, genres, SORTS[s.sortIdx].first, p, s.providers, vm.region.value)
+            filtersActive -> Tmdb.discover(key, year, genres, SORTS[s.sortIdx].first, p, s.providers, vm.region.value, s.decade, s.country)
             else -> when (val kind = Tmdb.LISTS[s.tab].first) {
                 "all" -> Tmdb.discover(key, null, emptySet(), SORTS[s.sortIdx].first, p)
                 "recent" -> Tmdb.recent(key, p)
@@ -192,6 +192,16 @@ fun CatalogScreen(
     // Texto que viene del buscador de "Vistas" ("Buscar en el catálogo").
     LaunchedEffect(Unit) {
         vm.clearDraft()
+        vm.filterSeed?.let { f ->
+            vm.filterSeed = null
+            s.changeMode(0)
+            s.query = ""
+            s.yearText = ""
+            s.providers = emptySet()
+            s.genres = f.genre?.let { setOf(it) } ?: emptySet()
+            s.decade = f.decade
+            s.country = f.country
+        }
         val seedMode = vm.searchSeedMode
         vm.searchSeedMode = 0
         val seed = vm.consumeSeed()
@@ -219,9 +229,9 @@ fun CatalogScreen(
     }
 
     // Carga de la primera página cuando cambia la búsqueda o los filtros.
-    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, region, s.sortIdx, s.tab, s.person) {
+    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, region, s.sortIdx, s.tab, s.person) {
         if (key.isBlank()) return@LaunchedEffect
-        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, region, s.sortIdx, s.tab, s.person?.id)
+        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, region, s.sortIdx, s.tab, s.person?.id)
         if (sig == s.loadedSig) return@LaunchedEffect
         if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
         s.generation++ // invalida cualquier "cargar más" en curso de la búsqueda anterior
@@ -245,7 +255,8 @@ fun CatalogScreen(
                     s.people = emptyList()
                     s.results = sortLocal(
                         Tmdb.personMovies(key, p.id, s.mode == 2)
-                            .filter { (year == null || it.year == year) && it.genreIds.containsAll(genres) },
+                            .filter { (year == null || it.year == year) && it.genreIds.containsAll(genres) &&
+                                (s.decade == null || (it.year ?: 0) / 10 * 10 == s.decade) },
                         s.sortIdx,
                     )
                 }
@@ -414,6 +425,13 @@ fun CatalogScreen(
                         }
                         s.providers.forEach { id ->
                             item { ClosableChip(s.providerNames[id] ?: "Plataforma") { s.providers = s.providers - id } }
+                        }
+                        s.decade?.let { d -> item { ClosableChip("Década ${d}s") { s.decade = null } } }
+                        s.country?.let { c ->
+                            item {
+                                val name = remember(c) { java.util.Locale("", c).getDisplayCountry(java.util.Locale("es")) }
+                                ClosableChip("País: $name") { s.country = null }
+                            }
                         }
                     }
                 }
@@ -622,6 +640,28 @@ private fun FiltersSheet(s: CatalogState, key: String, region: String, regionNam
                 onClear = { s.genres = emptySet() },
             )
 
+            val decadeOptions = remember { (2020 downTo 1880 step 10).map { it to "${it}s" } }
+            SelectField(
+                title = "Década",
+                summary = s.decade?.let { "${it}s" } ?: "Todas",
+                options = decadeOptions,
+                isSelected = { it == s.decade },
+                keepOpen = false,
+                onPick = { s.decade = it },
+                onClear = { s.decade = null },
+            )
+
+            val countryOptions = remember { Tmdb.countryList() }
+            SelectField(
+                title = "País de origen",
+                summary = countryOptions.firstOrNull { it.first == s.country }?.second ?: "Todos",
+                options = countryOptions.mapIndexed { i, c -> i to c.second },
+                isSelected = { countryOptions[it].first == s.country },
+                keepOpen = false,
+                onPick = { s.country = countryOptions[it].first },
+                onClear = { s.country = null },
+            )
+
             SelectField(
                 title = "Plataforma en $regionName (cualquiera de las que elijas)",
                 summary = when {
@@ -658,7 +698,7 @@ private fun FiltersSheet(s: CatalogState, key: String, region: String, regionNam
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { s.yearText = ""; s.genres = emptySet(); s.providers = emptySet(); s.sortIdx = 0 },
+                    onClick = { s.yearText = ""; s.genres = emptySet(); s.providers = emptySet(); s.decade = null; s.country = null; s.sortIdx = 0 },
                     modifier = Modifier.weight(1f),
                 ) { Text("Limpiar") }
                 Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Listo") }

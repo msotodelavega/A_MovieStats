@@ -55,7 +55,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.movistat.app.FilterSeed
 import com.movistat.app.MovistatViewModel
+import com.movistat.app.Tmdb
 import com.movistat.app.RankItem
 import com.movistat.app.Stats
 import com.movistat.app.computeStats
@@ -86,7 +88,7 @@ private fun bestRated(items: List<RankItem>, minCount: Int = 1): List<BarItem> =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPerson: (name: String, mode: Int) -> Unit = { _, _ -> }) {
+fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPerson: (name: String, mode: Int) -> Unit = { _, _ -> }, onFilter: (FilterSeed) -> Unit = {}) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
     var withVoices by rememberSaveable { mutableStateOf(false) }
@@ -209,8 +211,8 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPers
             item {
                 ToggleBarSection(
                     "Géneros",
-                    "Más vistos" to stats.genres.map(::countItem),
-                    "Mejor calificados" to bestRated(stats.genres),
+                    "Más vistos" to stats.genres.map(::countItem).linkedBy { n -> Tmdb.genreIdByName(n)?.let { g -> { onFilter(FilterSeed(genre = g)) } } },
+                    "Mejor calificados" to bestRated(stats.genres).linkedBy { n -> Tmdb.genreIdByName(n)?.let { g -> { onFilter(FilterSeed(genre = g)) } } },
                 )
             }
             item {
@@ -241,8 +243,15 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPers
                     },
                 )
             }
-            item { BarSection("Por década de estreno", stats.decades.map(::countItem), initialCount = 8) }
-            item { BarSection("Países de producción", stats.countries.map(::countItem)) }
+            item { BarSection(
+                    "Por década de estreno",
+                    stats.decades.map(::countItem).linkedBy { n -> n.dropLast(1).toIntOrNull()?.let { d -> { onFilter(FilterSeed(decade = d)) } } },
+                    initialCount = 8,
+                ) }
+            item { BarSection(
+                    "Países de producción",
+                    stats.countries.map(::countItem).linkedBy { n -> Tmdb.countryCode(n)?.let { c -> { onFilter(FilterSeed(country = c)) } } },
+                ) }
             if (stats.releaseYears.isNotEmpty()) item { ReleaseYearsCard(stats.releaseYears) }
             if (stats.platforms.isNotEmpty()) item { BarSection("Plataformas de streaming", stats.platforms.map(::countItem)) }
             if (stats.places.isNotEmpty()) item { BarSection("Lugares", stats.places.map(::countItem)) }
@@ -410,6 +419,9 @@ private fun BarSection(title: String, items: List<BarItem>, initialCount: Int = 
 }
 
 /** Hace tocables las filas: abren el catálogo con la filmografía de esa persona. */
+private fun List<BarItem>.linkedBy(action: (String) -> (() -> Unit)?) =
+    map { it.copy(onClick = action(it.label)) }
+
 private fun List<BarItem>.linked(mode: Int, onPerson: (String, Int) -> Unit) =
     map { it.copy(onClick = { onPerson(it.label, mode) }) }
 

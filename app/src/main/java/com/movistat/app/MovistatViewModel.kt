@@ -54,6 +54,9 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     /** Con qué se busca el texto anterior: 0 = película, 1 = actor, 2 = director. */
     var searchSeedMode: Int = 0
 
+    /** Género, década o país con el que se abre el catálogo (viene de Estadísticas). */
+    var filterSeed: FilterSeed? = null
+
     fun consumeSeed(): String {
         val s = searchSeed
         searchSeed = ""

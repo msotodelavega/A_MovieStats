@@ -17,6 +17,9 @@ class CatalogState {
     /** Géneros elegidos (se piden todos a la vez). */
     var genres by mutableStateOf<Set<Int>>(emptySet())
     var sortIdx by mutableIntStateOf(0)
+    /** Década elegida (año de inicio, p. ej. 1990) y país de origen (código ISO). */
+    var decade by mutableStateOf<Int?>(null)
+    var country by mutableStateOf<String?>(null)
     /** Oculta las películas que ya están en Vistas. */
     var hideSeen by mutableStateOf(false)
     /** Plataformas elegidas (ids de TMDB) y sus nombres. */
@@ -49,3 +52,6 @@ class CatalogState {
         results = emptyList()
     }
 }
+
+/** Filtro con el que se abre el catálogo desde Estadísticas. */
+data class FilterSeed(val genre: Int? = null, val decade: Int? = null, val country: String? = null)
