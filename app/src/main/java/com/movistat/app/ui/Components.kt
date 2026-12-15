@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -292,7 +294,7 @@ fun DateField(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediumChips(selected: String, onSelect: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MEDIUMS.forEach { m ->
             FilterChip(selected = selected == m, onClick = { onSelect(if (selected == m) "" else m) }, label = { Text(m) })
         }
@@ -305,20 +307,32 @@ fun MediumChips(selected: String, onSelect: (String) -> Unit) {
 fun PlatformChips(medium: String, place: String, onPlace: (String) -> Unit) {
     if (medium != "Streaming") return
     var other by remember { mutableStateOf(place.isNotBlank() && place !in PLATFORMS) }
-    Text("Plataforma", style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PLATFORMS.forEach { p ->
-            FilterChip(
-                selected = !other && place == p,
-                onClick = { other = false; onPlace(if (place == p) "" else p) },
-                label = { Text(p) },
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        androidx.compose.material3.OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Plataforma", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (other) place.ifBlank { "Otra…" } else place.ifBlank { "Elegir…" },
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Sin especificar") }, onClick = { open = false; other = false; onPlace("") })
+            PLATFORMS.forEach { p ->
+                DropdownMenuItem(
+                    text = { Text(p) },
+                    onClick = { open = false; other = false; onPlace(p) },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Otra…") },
+                onClick = { open = false; other = true; if (place in PLATFORMS) onPlace("") },
             )
         }
-        FilterChip(
-            selected = other,
-            onClick = { other = !other; if (other && place in PLATFORMS) onPlace("") },
-            label = { Text("Otra…") },
-        )
     }
     if (other) {
         OutlinedTextField(
@@ -394,7 +408,7 @@ fun ViewDateInput(
     fun clamp(d: java.time.LocalDate) = if (d.isAfter(today)) today else d
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onNow != null) {
                 FilterChip(selected = now, onClick = { onNow(true) }, label = { Text("Ahora") })
             }
