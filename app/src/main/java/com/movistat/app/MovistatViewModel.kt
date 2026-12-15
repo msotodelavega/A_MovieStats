@@ -127,6 +127,17 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     /** true mientras la hoja de registro rápido está abierta: si la pantalla se recrea, se vuelve a abrir. */
     var quickOpen: Boolean = false
 
+    // ---- Mínimo de votos al ordenar por nota ----
+
+    val minVotesOptions = listOf(0, 10, 25, 50, 100, 300)
+    private val _minVotes = MutableStateFlow(prefs.getInt("min_votes", 0))
+    val minVotes: StateFlow<Int> = _minVotes
+
+    fun setMinVotes(v: Int) {
+        prefs.edit().putInt("min_votes", v).apply()
+        _minVotes.value = v
+    }
+
     // ---- Dónde verla ----
 
     /** País para las plataformas: el de la región del teléfono (por defecto Colombia). */

@@ -149,6 +149,7 @@ fun CatalogScreen(
     val year = s.yearText.takeIf { it.length == 4 }?.toIntOrNull()
     val genres = s.genres
     val region by vm.region.collectAsStateWithLifecycle()
+    val minVotes by vm.minVotes.collectAsStateWithLifecycle()
     val filtersActive = year != null || genres.isNotEmpty() || s.providers.isNotEmpty() || s.decade != null || s.country != null
     val activeCount = listOf(year != null, genres.isNotEmpty(), s.providers.isNotEmpty(), s.decade != null, s.country != null, s.hideSeen, s.mode != 0).count { it }
     val browsing = s.mode == 0 && s.query.isBlank() && !filtersActive
@@ -179,7 +180,7 @@ fun CatalogScreen(
             return Fetched(acc, page, more)
         }
         val raw = when {
-            filtersActive -> Tmdb.discover(key, year, genres, SORTS[s.sortIdx].first, p, s.providers, vm.region.value, s.decade, s.country)
+            filtersActive -> Tmdb.discover(key, year, genres, SORTS[s.sortIdx].first, p, s.providers, vm.region.value, s.decade, s.country, vm.minVotes.value)
             else -> when (val kind = Tmdb.LISTS[s.tab].first) {
                 "all" -> Tmdb.discover(key, null, emptySet(), SORTS[s.sortIdx].first, p)
                 "recent" -> Tmdb.recent(key, p)
@@ -229,9 +230,9 @@ fun CatalogScreen(
     }
 
     // Carga de la primera página cuando cambia la búsqueda o los filtros.
-    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, region, s.sortIdx, s.tab, s.person) {
+    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, region, minVotes, s.sortIdx, s.tab, s.person) {
         if (key.isBlank()) return@LaunchedEffect
-        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, region, s.sortIdx, s.tab, s.person?.id)
+        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, region, minVotes, s.sortIdx, s.tab, s.person?.id)
         if (sig == s.loadedSig) return@LaunchedEffect
         if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
         s.generation++ // invalida cualquier "cargar más" en curso de la búsqueda anterior

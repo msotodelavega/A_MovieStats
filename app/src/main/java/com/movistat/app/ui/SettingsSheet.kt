@@ -175,6 +175,17 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 options = vm.regions.map { vm.regionLabel(it) },
             ) { vm.setRegion(vm.regions[it]) }
 
+            val minVotes by vm.minVotes.collectAsStateWithLifecycle()
+            DropdownChip(
+                label = "Mínimo de votos: " + if (minVotes == 0) "sin mínimo" else "$minVotes",
+                options = vm.minVotesOptions.map { if (it == 0) "Sin mínimo" else "$it votos" },
+            ) { vm.setMinVotes(vm.minVotesOptions[it]) }
+            Text(
+                "Al ordenar el catálogo por \"Mejor calificadas\": sin mínimo salen todas las películas, pero las de pocos votos pueden quedar primero.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             Text(
                 "Importar historial",
                 style = MaterialTheme.typography.titleSmall,

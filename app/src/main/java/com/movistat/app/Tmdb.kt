@@ -129,7 +129,7 @@ object Tmdb {
     suspend fun discover(
         key: String, year: Int?, genres: Set<Int>, sort: String, page: Int,
         providers: Set<Int> = emptySet(), region: String = "CO",
-        decade: Int? = null, country: String? = null,
+        decade: Int? = null, country: String? = null, minVotes: Int = 0,
     ): List<TmdbItem> {
         val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
         if (providers.isNotEmpty()) {
@@ -139,15 +139,8 @@ object Tmdb {
         }
         if (year != null) p["primary_release_year"] = year.toString()
         if (genres.isNotEmpty()) p["with_genres"] = genres.joinToString(",")
-        // Para ordenar por nota hace falta un mínimo de votos; con filtros estrechos (un país, una
-        // plataforma) se baja, porque si no quedan muy pocas películas (Colombia: 5 con 300 votos, 66 con 25).
-        if (sort.startsWith("vote_average")) {
-            p["vote_count.gte"] = when {
-                country != null -> "25"
-                providers.isNotEmpty() -> "100"
-                else -> "300"
-            }
-        }
+        // Al ordenar por nota se puede exigir un mínimo de votos (se cambia en Ajustes; por defecto, sin mínimo).
+        if (sort.startsWith("vote_average") && minVotes > 0) p["vote_count.gte"] = minVotes.toString()
         if (sort.startsWith("title")) p["vote_count.gte"] = "1"
         if (sort.startsWith("primary_release_date")) {
             p["vote_count.gte"] = "10"
