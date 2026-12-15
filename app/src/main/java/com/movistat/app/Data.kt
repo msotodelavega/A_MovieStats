@@ -130,6 +130,15 @@ interface MovieDao {
     @Query("DELETE FROM watchlist WHERE tmdbId = :tmdbId")
     suspend fun deleteWatch(tmdbId: Long)
 
+    @Query("DELETE FROM viewings")
+    suspend fun deleteAllViewings()
+
+    @Query("DELETE FROM movies")
+    suspend fun deleteAllMovies()
+
+    @Query("DELETE FROM watchlist")
+    suspend fun deleteAllWatch()
+
     @Insert
     suspend fun insertMovie(movie: Movie): Long
 

@@ -11,6 +11,19 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+/** Lo que hay dentro de una copia y lo que pasaría al restaurarla (sin tocar nada). */
+data class BackupPreview(
+    val movies: Int,
+    val viewings: Int,
+    val watch: Int,
+    val currentMovies: Int,
+    val currentViewings: Int,
+    val currentWatch: Int,
+    /** Películas que se agregarían al fusionar. */
+    val newMovies: Int,
+    val newWatch: Int,
+)
+
 /** Resultado de restaurar una copia de seguridad. */
 data class RestoreResult(val added: Int, val skipped: Int, val watchAdded: Int)
 
@@ -105,11 +118,8 @@ object Backup {
         }
     }
 
-    suspend fun restore(context: Context, dao: MovieDao, uri: Uri): RestoreResult {
-        val postersDir = File(context.filesDir, "posters").apply { mkdirs() }
-        val restoredPosters = HashMap<String, String>() // nombre original -> ruta nueva
+    private fun readJson(context: Context, uri: Uri, postersDir: File?, restoredPosters: MutableMap<String, String>?): String? {
         var json: String? = null
-
         val input = context.contentResolver.openInputStream(uri) ?: error("No se pudo abrir el archivo")
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
@@ -117,7 +127,7 @@ object Backup {
                 val name = e.name
                 when {
                     name == "data.json" -> json = zip.readBytes().toString(Charsets.UTF_8)
-                    name.startsWith("posters/") && !e.isDirectory -> {
+                    postersDir != null && restoredPosters != null && name.startsWith("posters/") && !e.isDirectory -> {
                         val base = name.removePrefix("posters/").substringAfterLast('/')
                         if (base.isNotEmpty()) {
                             val dest = File(postersDir, "${UUID.randomUUID()}.jpg")
@@ -129,10 +139,67 @@ object Backup {
                 zip.closeEntry()
             }
         }
-        val text = json ?: error("El archivo no es una copia de MovieStats")
-        val root = JSONObject(text)
-        if (root.optString("app") !in listOf("MoviStat", "MoviStats", "MovieStats")) error("El archivo no es una copia de MovieStats")
+        return json
+    }
 
+    private fun parse(json: String?): JSONObject {
+        val root = JSONObject(json ?: error("El archivo no es una copia de MovieStats"))
+        if (root.optString("app") !in listOf("MoviStat", "MoviStats", "MovieStats")) error("El archivo no es una copia de MovieStats")
+        return root
+    }
+
+    /** Lee la copia sin cambiar nada: cuántas películas trae y cuántas se agregarían al fusionar. */
+    suspend fun preview(context: Context, dao: MovieDao, uri: Uri): BackupPreview {
+        val root = parse(readJson(context, uri, null, null))
+        val existing = dao.getMovies()
+        val seenTmdb = existing.mapNotNull { it.tmdbId }.toMutableSet()
+        val seenKeys = existing.map { it.title.trim().lowercase() to it.year }.toMutableSet()
+        val movies = root.optJSONArray("movies") ?: JSONArray()
+        var newMovies = 0
+        var viewings = 0
+        for (i in 0 until movies.length()) {
+            val o = movies.getJSONObject(i)
+            viewings += o.optJSONArray("viewings")?.length() ?: 0
+            val year = if (o.has("year")) o.optInt("year") else null
+            val tmdb = if (o.has("tmdbId")) o.optLong("tmdbId") else null
+            val key = o.optString("title").trim().lowercase() to year
+            val duplicate = (tmdb != null && tmdb in seenTmdb) || (tmdb == null && key in seenKeys)
+            if (!duplicate) {
+                newMovies++
+                tmdb?.let { seenTmdb += it }
+                seenKeys += key
+            }
+        }
+        val wl = root.optJSONArray("watchlist") ?: JSONArray()
+        val inList = dao.getWatch().map { it.tmdbId }.toMutableSet()
+        var newWatch = 0
+        for (i in 0 until wl.length()) {
+            val t = wl.getJSONObject(i).optLong("tmdbId")
+            if (t != 0L && t !in seenTmdb && t !in inList) {
+                newWatch++
+                inList += t
+            }
+        }
+        return BackupPreview(
+            movies = movies.length(), viewings = viewings, watch = wl.length(),
+            currentMovies = existing.size, currentViewings = dao.getViewings().size, currentWatch = dao.getWatch().size,
+            newMovies = newMovies, newWatch = newWatch,
+        )
+    }
+
+    /** [replace] = true borra antes lo que hay y deja exactamente lo de la copia. */
+    suspend fun restore(context: Context, dao: MovieDao, uri: Uri, replace: Boolean = false): RestoreResult {
+        val postersDir = File(context.filesDir, "posters").apply { mkdirs() }
+        val restoredPosters = HashMap<String, String>() // nombre original -> ruta nueva
+        val root = parse(readJson(context, uri, postersDir, restoredPosters))
+
+        // Reemplazar: ya validada la copia, se vacía lo actual (los pósters viejos se borran al terminar).
+        val oldPosters = if (replace) dao.getMovies().mapNotNull { it.posterPath }.filter { !it.startsWith("http") } else emptyList()
+        if (replace) {
+            dao.deleteAllViewings()
+            dao.deleteAllMovies()
+            dao.deleteAllWatch()
+        }
         val existing = dao.getMovies()
         val seenTmdb = existing.mapNotNull { it.tmdbId }.toMutableSet()
         val seenKeys = existing.map { it.title.trim().lowercase() to it.year }.toMutableSet()
@@ -194,6 +261,8 @@ object Backup {
             seenKeys += key
             added++
         }
+
+        oldPosters.forEach { File(it).delete() }
 
         // Pósters de películas que ya existían (se omitieron): no dejar archivos sueltos.
         restoredPosters.values.filter { it !in usedPosters }.forEach { File(it).delete() }

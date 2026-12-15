@@ -642,11 +642,44 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun restoreBackup(uri: Uri, onDone: (RestoreResult?) -> Unit) {
+    suspend fun previewBackup(uri: Uri): BackupPreview? = withContext(Dispatchers.IO) {
+        try {
+            Backup.preview(getApplication(), dao, uri)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun safetyFile() = java.io.File(getApplication<Application>().filesDir, "copia-antes-de-reemplazar.zip")
+
+    /**
+     * Restaura una copia: fusionando (agrega lo que falta) o reemplazando todo. Antes de reemplazar
+     * se guarda una copia interna de lo actual, para poder deshacerlo.
+     */
+    fun restoreBackup(uri: Uri, replace: Boolean = false, onDone: (RestoreResult?) -> Unit) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    Backup.restore(getApplication(), dao, uri)
+                    val app = getApplication<Application>() as MovistatApp
+                    if (replace) Backup.export(app, dao, Uri.fromFile(safetyFile()))
+                    app.db.withTransaction { Backup.restore(app, dao, uri, replace) }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            onDone(r)
+        }
+    }
+
+    /** Vuelve a lo que había justo antes del último "Reemplazar todo". */
+    fun undoReplace(onDone: (RestoreResult?) -> Unit) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                try {
+                    val f = safetyFile()
+                    if (!f.exists()) return@withContext null
+                    val app = getApplication<Application>() as MovistatApp
+                    app.db.withTransaction { Backup.restore(app, dao, Uri.fromFile(f), replace = true) }
                 } catch (e: Exception) {
                     null
                 }

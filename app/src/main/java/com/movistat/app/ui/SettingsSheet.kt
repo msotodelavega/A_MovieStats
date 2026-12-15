@@ -8,7 +8,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.net.Uri
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.movistat.app.BackupPreview
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -44,22 +52,96 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
             onDismiss()
         }
     }
+    val scope = rememberCoroutineScope()
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var preview by remember { mutableStateOf<BackupPreview?>(null) }
+    var confirmReplace by remember { mutableStateOf(false) }
+
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            vm.restoreBackup(uri) { r ->
-                feedback.show(
-                    when {
-                        r == null -> "No se pudo restaurar: el archivo no es una copia de MovieStats"
-                        r.added == 0 && r.watchAdded == 0 -> "No había nada nuevo que restaurar (${r.skipped} ya estaban)"
-                        else -> buildString {
-                            append("Restauradas ${r.added} películas")
-                            if (r.watchAdded > 0) append(" y ${r.watchAdded} en Por ver")
-                            if (r.skipped > 0) append(" (${r.skipped} ya estaban)")
-                        }
-                    },
-                )
+            scope.launch {
+                val p = vm.previewBackup(uri)
+                if (p == null) {
+                    feedback.show("No se pudo leer: el archivo no es una copia de MovieStats")
+                } else {
+                    pendingUri = uri
+                    preview = p
+                }
             }
-            onDismiss()
+        }
+    }
+
+    fun merge(uri: Uri) {
+        vm.restoreBackup(uri, replace = false) { r ->
+            feedback.show(
+                when {
+                    r == null -> "No se pudo restaurar la copia"
+                    r.added == 0 && r.watchAdded == 0 -> "No había nada nuevo que restaurar (${r.skipped} ya estaban)"
+                    else -> buildString {
+                        append("Restauradas ${r.added} películas")
+                        if (r.watchAdded > 0) append(" y ${r.watchAdded} en Por ver")
+                        if (r.skipped > 0) append(" (${r.skipped} ya estaban)")
+                    }
+                },
+            )
+        }
+    }
+
+    fun replaceAll(uri: Uri) {
+        vm.restoreBackup(uri, replace = true) { r ->
+            if (r == null) {
+                feedback.show("No se pudo reemplazar; no se cambió nada")
+            } else {
+                feedback.show("Copia restaurada: ${r.added} películas y ${r.watchAdded} en Por ver", "Deshacer") {
+                    vm.undoReplace { u -> feedback.show(if (u != null) "Se restauró lo que tenías antes" else "No se pudo deshacer") }
+                }
+            }
+        }
+    }
+
+    val pv = preview
+    val uriNow = pendingUri
+    if (pv != null && uriNow != null) {
+        if (!confirmReplace) {
+            AlertDialog(
+                onDismissRequest = { preview = null; pendingUri = null },
+                title = { Text("Restaurar copia") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("La copia trae ${pv.movies} películas, ${pv.viewings} visualizaciones y ${pv.watch} en Por ver.")
+                        Text("Ahora tienes ${pv.currentMovies} películas, ${pv.currentViewings} visualizaciones y ${pv.currentWatch} en Por ver.")
+                        Text("Fusionar: agrega ${pv.newMovies} películas y ${pv.newWatch} en Por ver; no se borra ni se cambia nada.", fontWeight = FontWeight.SemiBold)
+                        Text("Reemplazar todo: borra lo que tienes y deja exactamente lo de la copia.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { merge(uriNow); preview = null; pendingUri = null; onDismiss() }) { Text("Fusionar") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { confirmReplace = true }) { Text("Reemplazar todo") }
+                        TextButton(onClick = { preview = null; pendingUri = null }) { Text("Cancelar") }
+                    }
+                },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { confirmReplace = false },
+                title = { Text("¿Reemplazar todo?") },
+                text = {
+                    Text(
+                        "Se borrarán tus ${pv.currentMovies} películas, ${pv.currentViewings} visualizaciones y ${pv.currentWatch} en Por ver, " +
+                            "y quedará solo lo de la copia (${pv.movies} películas). Antes se guarda una copia interna de lo actual, " +
+                            "y podrás deshacerlo desde el aviso que aparece al terminar.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { replaceAll(uriNow); confirmReplace = false; preview = null; pendingUri = null; onDismiss() }) {
+                        Text("Sí, reemplazar")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Volver") } },
+            )
         }
     }
 
@@ -166,7 +248,7 @@ fun SettingsSheet(vm: MovistatViewModel, onKey: () -> Unit, onDismiss: () -> Uni
                 OutlinedButton(onClick = { vm.disableAutoBackup() }, modifier = Modifier.fillMaxWidth()) { Text("Desactivar") }
             }
             Text(
-                "Al restaurar solo se agregan las películas que aún no tienes; no se borra ni se cambia nada de lo que ya hay.",
+                "Al restaurar eliges: fusionar (agrega lo que falta y no borra nada) o reemplazar todo (deja exactamente lo de la copia, con opción de deshacer).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
