@@ -121,7 +121,7 @@ fun MovieQuickAdd(
                 movie.copy(rating = rating),
                 Viewing(movieId = 0, dateEpochDay = date, datePrecision = precision, minuteOfDay = minute, medium = medium, place = place),
             ) { id ->
-                feedback.show("«${movie.title}» agregada a Mis películas", "Deshacer") { vm.undoSave(id) }
+                feedback.show("«${movie.title}» agregada a Vistas", "Deshacer") { vm.undoSave(id) }
             }
             onClose()
         },

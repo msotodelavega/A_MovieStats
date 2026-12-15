@@ -167,7 +167,7 @@ fun HomeScreen(
     val count = rows.count { it is FeedRow.Item }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Mis películas", fontWeight = FontWeight.Bold) }) },
+        topBar = { TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) }) },
         bottomBar = bottomBar,
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -187,7 +187,7 @@ fun HomeScreen(
                         IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Borrar el texto") }
                     }
                 },
-                placeholder = { Text("Buscar en mis películas vistas…") },
+                placeholder = { Text("Buscar en tus películas vistas…") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )

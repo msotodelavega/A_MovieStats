@@ -175,7 +175,7 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                             nav.popBackStack()
                             vm.clearDraft()
                             if (id == 0L) {
-                                feedback.show("Agregada a Mis películas", "Deshacer") { vm.undoSave(savedId) }
+                                feedback.show("Agregada a Vistas", "Deshacer") { vm.undoSave(savedId) }
                             } else {
                                 feedback.show("Cambios guardados")
                             }
@@ -195,7 +195,7 @@ private val TABS = listOf(
     Triple("catalog", "Catálogo", Icons.Filled.Explore),
     Triple("recs", "Para ti", Icons.Filled.AutoAwesome),
     Triple("watch", "Por ver", Icons.Filled.Bookmark),
-    Triple("home", "Mis pelis", Icons.Filled.Movie),
+    Triple("home", "Vistas", Icons.Filled.Movie),
     Triple("stats", "Estadísticas", Icons.Filled.BarChart),
 )
 

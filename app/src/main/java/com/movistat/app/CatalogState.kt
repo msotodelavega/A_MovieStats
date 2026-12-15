@@ -17,7 +17,7 @@ class CatalogState {
     /** Géneros elegidos (se piden todos a la vez). */
     var genres by mutableStateOf<Set<Int>>(emptySet())
     var sortIdx by mutableIntStateOf(0)
-    /** Oculta las películas que ya están en Mis pelis. */
+    /** Oculta las películas que ya están en Vistas. */
     var hideSeen by mutableStateOf(false)
     /** Plataformas elegidas (ids de TMDB) y sus nombres. */
     var providers by mutableStateOf<Set<Int>>(emptySet())

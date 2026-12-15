@@ -6,14 +6,14 @@ Tus registros se guardan **localmente en el teléfono** (Room/SQLite). El catál
 
 ## Funciones (versión 1.2)
 
-Cinco pestañas: **Catálogo**, **Para ti**, **Por ver**, **Mis pelis** y **Estadísticas**.
+Cinco pestañas: **Catálogo**, **Para ti**, **Por ver**, **Vistas** y **Estadísticas**.
 
 - **Catálogo (TMDB, siempre al día)**: cuadrícula de pósters con la nota de TMDB (escala de 5), con *Más recientes*, *Más populares*, *Próximos estrenos* y *Todas* (carga continua al bajar y varios órdenes). Búsqueda por título (en español, inglés u original), actor o director. Filtros por año, género y **plataforma de streaming** de tu país (solo suscripción o gratis; no aplica al buscar por texto). Los títulos salen en español latino y, si no existe, en inglés. TMDB limita cada lista a 10 000 resultados; combina filtros para llegar a cualquier película.
 - **Registro rápido**: al tocar una película eliges calificación (medias estrellas), fecha y medio en un solo paso. Por defecto se guarda **ahora** con fecha y hora; también puedes poner día exacto, mes y año, solo el año o el año de estreno. En streaming eliges la plataforma. Incluye **dónde verla** en tu país (JustWatch vía TMDB; el país se cambia en Ajustes, por defecto Colombia). Los datos que vienen de TMDB no se editan; solo tu nota, tu reseña y tus visualizaciones.
 - **Para ti**: recomendaciones personalizadas según tus notas (géneros, décadas, directores, actores y lo que TMDB recomienda a partir de tus favoritas), con porcentaje de afinidad y opción de ocultar.
 - **Por ver**: guarda películas para más adelante, con las plataformas donde están; al marcarlas como vistas salen solas.
-- **Mis pelis**: cuadrícula de pósters con búsqueda (título, original/inglés, director, actores, género, lugar) y filtros de favoritas, año, medio, género, década y nota. Varias visualizaciones por película, favoritas y **compartir** una película como imagen (póster, nota, reseña y logo).
-- **Colecciones**: las sagas de TMDB se detectan solas. La ficha muestra "Parte de…", cada colección lista todas sus películas con las que ya viste marcadas, y el chip *Colecciones* de Mis pelis muestra tu progreso por saga.
+- **Vistas** (películas vistas): cuadrícula de pósters con búsqueda (título, original/inglés, director, actores, género, lugar) y filtros de favoritas, año, medio, género, década y nota. Varias visualizaciones por película, favoritas y **compartir** una película como imagen (póster, nota, reseña y logo).
+- **Colecciones**: las sagas de TMDB se detectan solas. La ficha muestra "Parte de…", cada colección lista todas sus películas con las que ya viste marcadas, y el chip *Colecciones* de Vistas muestra tu progreso por saga.
 - **Estadísticas** (todas o por año): películas, visualizaciones, horas y nota media; por mes, año, día de la semana y hora del día; géneros, directores y actores (más vistos y mejor calificados), décadas, países, plataformas de streaming, lugares y medios; años de estreno mejor y peor calificados; distribución de calificaciones. Resumen del año para compartir.
 - **Importar desde MoviesFad** (Ajustes): lee los CSV `movies_watched.csv` y `movies_reviews.csv`, con medio, plataforma, hora y fechas parciales. Se puede repetir sin duplicar.
 - **Copia de seguridad** (Ajustes): archivo `.zip` con películas, visualizaciones, pósters y Por ver; al restaurar se fusiona sin tocar lo que ya tienes. Opcionalmente, **copia automática semanal** a una carpeta que elijas.

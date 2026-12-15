@@ -189,7 +189,7 @@ fun CatalogScreen(
         return Fetched(raw, p, raw.isNotEmpty() && p < MAX_PAGES)
     }
 
-    // Texto que viene del buscador de "Mis películas" ("Buscar en el catálogo").
+    // Texto que viene del buscador de "Vistas" ("Buscar en el catálogo").
     LaunchedEffect(Unit) {
         vm.clearDraft()
         val seedMode = vm.searchSeedMode
