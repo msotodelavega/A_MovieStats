@@ -229,7 +229,7 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPers
                     extra = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Incluir actores de voz (doblaje)")
+                                Text("Incluir actores de voz")
                                 Text(
                                     "Los que TMDB marca como voz, sobre todo en animación.",
                                     style = MaterialTheme.typography.labelSmall,
