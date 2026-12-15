@@ -17,7 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
@@ -59,7 +62,13 @@ import com.movistat.app.computeStats
 import com.movistat.app.ratingText
 import com.movistat.app.yearOf
 
-private data class BarItem(val label: String, val value: Double, val valueText: String, val sub: String? = null)
+private data class BarItem(
+    val label: String,
+    val value: Double,
+    val valueText: String,
+    val sub: String? = null,
+    val onClick: (() -> Unit)? = null,
+)
 
 private fun f1(x: Double) = String.format(java.util.Locale.getDefault(), "%.1f", x)
 
@@ -77,7 +86,7 @@ private fun bestRated(items: List<RankItem>, minCount: Int = 1): List<BarItem> =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
+fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPerson: (name: String, mode: Int) -> Unit = { _, _ -> }) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
     var showSummary by rememberSaveable { mutableStateOf(false) }
@@ -206,16 +215,16 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit) {
             item {
                 ToggleBarSection(
                     "Directores",
-                    "Más vistos" to stats.directors.map(::countItem),
-                    "Mejor calificados (2+)" to bestRated(stats.directors, minCount = 2),
+                    "Más vistos" to stats.directors.map(::countItem).linked(2, onPerson),
+                    "Mejor calificados (2+)" to bestRated(stats.directors, minCount = 2).linked(2, onPerson),
                 )
             }
             item {
                 // Con ~30 actores por película, uno con una sola película daría un 5 ★ engañoso: se piden 3 o más.
                 ToggleBarSection(
                     "Actores",
-                    "Más vistos" to stats.actors.map(::countItem),
-                    "Mejor calificados (3+)" to bestRated(stats.actors, minCount = 3),
+                    "Más vistos" to stats.actors.map(::countItem).linked(1, onPerson),
+                    "Mejor calificados (3+)" to bestRated(stats.actors, minCount = 3).linked(1, onPerson),
                 )
             }
             item { BarSection("Por década de estreno", stats.decades.map(::countItem), initialCount = 8) }
@@ -384,6 +393,10 @@ private fun BarSection(title: String, items: List<BarItem>, initialCount: Int = 
     }
 }
 
+/** Hace tocables las filas: abren el catálogo con la filmografía de esa persona. */
+private fun List<BarItem>.linked(mode: Int, onPerson: (String, Int) -> Unit) =
+    map { it.copy(onClick = { onPerson(it.label, mode) }) }
+
 @Composable
 private fun BarList(items: List<BarItem>, initialCount: Int = 5) {
     var expanded by remember { mutableStateOf(false) }
@@ -397,12 +410,21 @@ private fun BarList(items: List<BarItem>, initialCount: Int = 5) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         shown.forEach { item ->
             Column(
-                Modifier.semantics(mergeDescendants = true) {},
+                Modifier.semantics(mergeDescendants = true) {}
+                    .then(item.onClick?.let { c -> Modifier.clickable(onClickLabel = "Ver en el catálogo", onClick = c) } ?: Modifier),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(item.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(item.valueText, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    if (item.onClick != null) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Box(
                     Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))

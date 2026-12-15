@@ -138,7 +138,13 @@ private fun AppNav(vm: MovistatViewModel = viewModel()) {
                         bottomBar = bottom,
                     )
                 }
-                composable("stats") { StatsScreen(vm, bottom) }
+                composable("stats") {
+                    StatsScreen(vm, bottom) { name, mode ->
+                        vm.searchSeed = name
+                        vm.searchSeedMode = mode
+                        nav.goToTab("catalog")
+                    }
+                }
                 composable("detail/{id}", arguments = idArg) { e ->
                     DetailScreen(
                         id = e.arguments?.getLong("id") ?: 0L,

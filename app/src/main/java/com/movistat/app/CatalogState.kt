@@ -22,6 +22,8 @@ class CatalogState {
     /** Plataformas elegidas (ids de TMDB) y sus nombres. */
     var providers by mutableStateOf<Set<Int>>(emptySet())
     var providerNames by mutableStateOf<Map<Int, String>>(emptyMap())
+    /** Al venir de Estadísticas: abrir directamente la filmografía de la persona buscada. */
+    var autoPick by mutableStateOf(false)
     var tab by mutableIntStateOf(0) // 0 = Más recientes
 
     var people by mutableStateOf<List<TmdbPerson>>(emptyList())

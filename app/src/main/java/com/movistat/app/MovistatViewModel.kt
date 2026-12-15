@@ -51,6 +51,9 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     /** Texto con el que se abre la búsqueda del catálogo (viene del buscador del Diario). */
     var searchSeed: String = ""
 
+    /** Con qué se busca el texto anterior: 0 = película, 1 = actor, 2 = director. */
+    var searchSeedMode: Int = 0
+
     fun consumeSeed(): String {
         val s = searchSeed
         searchSeed = ""

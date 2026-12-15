@@ -192,10 +192,29 @@ fun CatalogScreen(
     // Texto que viene del buscador de "Mis películas" ("Buscar en el catálogo").
     LaunchedEffect(Unit) {
         vm.clearDraft()
+        val seedMode = vm.searchSeedMode
+        vm.searchSeedMode = 0
         val seed = vm.consumeSeed()
         if (seed.isNotBlank()) {
-            s.changeMode(0)
+            s.changeMode(seedMode)
             s.query = seed
+            if (seedMode != 0) {
+                // Desde Estadísticas: sin filtros previos y abriendo a la persona elegida.
+                s.yearText = ""
+                s.genres = emptySet()
+                s.providers = emptySet()
+                s.autoPick = true
+            }
+        }
+    }
+
+    LaunchedEffect(s.people) {
+        if (s.autoPick && s.people.isNotEmpty() && s.person == null) {
+            s.autoPick = false
+            val name = s.query.trim()
+            s.person = s.people.firstOrNull { it.name.equals(name, ignoreCase = true) && (s.mode != 2 || it.department == "Directing") }
+                ?: s.people.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: s.people.first()
         }
     }
 
@@ -221,6 +240,7 @@ fun CatalogScreen(
                 if (p == null) {
                     s.results = emptyList()
                     s.people = if (s.query.isBlank()) emptyList() else Tmdb.searchPeople(key, s.query.trim())
+                    if (s.people.isEmpty()) s.autoPick = false
                 } else {
                     s.people = emptyList()
                     s.results = sortLocal(
