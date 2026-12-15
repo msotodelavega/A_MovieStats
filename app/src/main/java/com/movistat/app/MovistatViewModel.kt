@@ -659,6 +659,37 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
      * Completa, una sola vez por película, los datos nuevos (país y reparto ampliado) de las
      * películas que se registraron antes de que la app los guardara. No toca nada más.
      */
+    private var voiceBackfilling = false
+
+    /** Marca qué actores de las películas registradas antes son solo voz; una consulta por película. */
+    fun backfillVoices() {
+        val key = _apiKey.value
+        if (key.isBlank() || voiceBackfilling) return
+        val done = prefs.getStringSet("voice_done", emptySet()).orEmpty().toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.tmdbId.toString() !in done }
+        if (todo.isEmpty()) return
+        voiceBackfilling = true
+        viewModelScope.launch {
+            var n = 0
+            try {
+                for (m in todo) {
+                    try {
+                        val voices = Tmdb.voiceActors(key, m.tmdbId!!)
+                        val current = dao.getMovie(m.id) ?: continue
+                        if (voices.isNotEmpty()) dao.updateMovie(current.copy(voiceActors = voices.joinToString(", ")))
+                        done += m.tmdbId.toString()
+                        if (++n % 20 == 0) prefs.edit().putStringSet("voice_done", done).apply()
+                    } catch (e: TmdbException) {
+                        if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
+                    }
+                }
+            } finally {
+                prefs.edit().putStringSet("voice_done", done).apply()
+                voiceBackfilling = false
+            }
+        }
+    }
+
     private var kwBackfilling = false
 
     /** Rellena los temas (palabras clave de TMDB) de las películas registradas antes; una consulta por película. */
@@ -731,6 +762,7 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
                                 collectionId = d.collectionId,
                                 collectionName = d.collectionName,
                                 keywords = d.keywords.ifBlank { current.keywords },
+                                voiceActors = d.voiceActors.ifBlank { current.voiceActors },
                                 actors = (have + extra).joinToString(", "),
                             ),
                         )

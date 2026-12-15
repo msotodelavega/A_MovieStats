@@ -89,6 +89,7 @@ private fun bestRated(items: List<RankItem>, minCount: Int = 1): List<BarItem> =
 fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPerson: (name: String, mode: Int) -> Unit = { _, _ -> }) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
+    var withVoices by rememberSaveable { mutableStateOf(false) }
     var showSummary by rememberSaveable { mutableStateOf(false) }
     val feedback = LocalFeedback.current
 
@@ -126,9 +127,9 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPers
         }
         // Se calcula fuera del hilo principal y tras una breve pausa, para que los cambios en segundo plano
         // (actualización de títulos, etc.) no la recalculen una y otra vez. Mientras tanto se ve el último resultado.
-        val computed by produceState<Stats?>(null, list, year) {
+        val computed by produceState<Stats?>(null, list, year, withVoices) {
             delay(200)
-            value = withContext(Dispatchers.Default) { computeStats(list, year) }
+            value = withContext(Dispatchers.Default) { computeStats(list, year, withVoices) }
         }
         val stats = computed
         if (stats == null) {
@@ -225,6 +226,19 @@ fun StatsScreen(vm: MovistatViewModel, bottomBar: @Composable () -> Unit, onPers
                     "Actores",
                     "Más vistos" to stats.actors.map(::countItem).linked(1, onPerson),
                     "Mejor calificados (3+)" to bestRated(stats.actors, minCount = 3).linked(1, onPerson),
+                    extra = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Incluir actores de voz (doblaje)")
+                                Text(
+                                    "Los que TMDB marca como voz, sobre todo en animación.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            androidx.compose.material3.Switch(checked = withVoices, onCheckedChange = { withVoices = it })
+                        }
+                    },
                 )
             }
             item { BarSection("Por década de estreno", stats.decades.map(::countItem), initialCount = 8) }
@@ -367,6 +381,7 @@ private fun ToggleBarSection(
     title: String,
     first: Pair<String, List<BarItem>>,
     second: Pair<String, List<BarItem>>,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     var selected by remember { mutableIntStateOf(0) }
     val options = listOf(first, second)
@@ -378,6 +393,7 @@ private fun ToggleBarSection(
                     FilterChip(selected = selected == i, onClick = { selected = i }, label = { Text(o.first) })
                 }
             }
+            extra?.invoke()
             BarList(options[selected].second)
         }
     }

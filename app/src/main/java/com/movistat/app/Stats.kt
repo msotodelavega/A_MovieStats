@@ -48,7 +48,7 @@ private val MONTHS = listOf("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ag
  * pero la calificación media se calcula una sola vez por película.
  * Si [year] no es null solo se consideran las visualizaciones de ese año.
  */
-fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
+fun computeStats(entries: List<MovieEntry>, year: Int?, includeVoices: Boolean = false): Stats {
     val pairs: List<Pair<Movie, Viewing>> = entries.flatMap { e ->
         e.viewings
             .filter { year == null || yearOf(it.dateEpochDay) == year }
@@ -139,7 +139,7 @@ fun computeStats(entries: List<MovieEntry>, year: Int?): Stats {
         avgRating = rated.takeIf { it.isNotEmpty() }?.map { it.rating }?.average()?.div(2.0),
         genres = rank { it.genres.splitTags() },
         directors = rank { m -> m.director.splitTags() },
-        actors = rank { it.actors.splitTags() },
+        actors = rank { if (includeVoices) it.actors.splitTags() else it.castSplit().first },
         platforms = rankViewings { if (isPlatform(it)) it.place.trim() else "" },
         places = rankViewings { if (isPlatform(it)) "" else it.place.trim() },
         mediums = rankViewings { it.medium.ifBlank { "Sin especificar" } },

@@ -167,6 +167,20 @@ object Tmdb {
         return TmdbCollection(id, j.optString("name"), parts.sortedBy { it.date.ifBlank { "9999" } })
     }
 
+    private val VOICE_MARK = Regex("\\([^)]*(voice|voz)[^)]*\\)", RegexOption.IGNORE_CASE)
+
+    /** Entre los 30 primeros del reparto, quienes figuran como voz (p. ej. "Woody (voice)"). */
+    private fun voiceNames(credits: JSONObject?): List<String> {
+        val cast = credits?.optJSONArray("cast") ?: return emptyList()
+        return (0 until minOf(cast.length(), 30)).map { cast.getJSONObject(it) }
+            .filter { VOICE_MARK.containsMatchIn(it.optString("character")) }
+            .map { it.optString("name") }.filter { it.isNotBlank() }
+    }
+
+    /** Actores de voz de una película (una consulta al reparto). */
+    suspend fun voiceActors(key: String, id: Long): List<String> =
+        voiceNames(get(key, "/movie/$id/credits", emptyMap()))
+
     private fun parseKeywords(o: JSONObject?): List<Pair<Long, String>> {
         val a = o?.optJSONArray("keywords") ?: return emptyList()
         return (0 until a.length()).map { a.getJSONObject(it) }
@@ -237,6 +251,7 @@ object Tmdb {
             val cast = credits?.optJSONArray("cast")
             if (cast != null) for (i in 0 until minOf(cast.length(), 30)) add(cast.getJSONObject(i).optString("name"))
         }
+        val voices = voiceNames(credits)
         val directors = buildList {
             val crew = credits?.optJSONArray("crew")
             if (crew != null) {
@@ -285,6 +300,7 @@ object Tmdb {
             collectionId = col?.optLong("id")?.takeIf { it > 0 },
             collectionName = col?.optString("name").orEmpty(),
             keywords = encodeKeywords(kws),
+            voiceActors = voices.joinToString(", "),
             year = j.optString("release_date").take(4).toIntOrNull(),
             director = directors.joinToString(", "),
             genres = genres.filter { it.isNotBlank() }.joinToString(", "),

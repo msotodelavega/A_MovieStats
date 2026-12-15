@@ -43,6 +43,8 @@ data class Movie(
     val collectionName: String = "",
     /** Palabras clave (temas) de TMDB: "id:nombre;id:nombre". */
     val keywords: String = "",
+    /** Actores que figuran como voz ("(voice)" en TMDB); también están en [actors]. */
+    val voiceActors: String = "",
 )
 
 /** Película guardada para ver más adelante ("Por ver"). El póster es la ruta remota de TMDB. */
@@ -147,7 +149,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 8, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 9, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }
@@ -172,6 +174,12 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE viewings ADD COLUMN datePrecision INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE movies ADD COLUMN voiceActors TEXT NOT NULL DEFAULT ''")
     }
 }
 
@@ -206,3 +214,10 @@ fun Movie.keywordList(): List<Pair<Long, String>> =
         val id = p.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
         id to p.substringAfter(':')
     }
+
+/** Reparto dividido en (actores en pantalla, actores de voz). */
+fun Movie.castSplit(): Pair<List<String>, List<String>> {
+    val voices = voiceActors.splitTags()
+    val voiceSet = voices.map { it.lowercase() }.toSet()
+    return actors.splitTags().filter { it.lowercase() !in voiceSet } to voices
+}
