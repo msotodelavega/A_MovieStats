@@ -30,11 +30,11 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = (app as MovistatApp).db.dao()
     private val prefs = app.getSharedPreferences("movistat", Context.MODE_PRIVATE)
 
-    val catalog = CatalogState().also { it.hideSeen = prefs.getBoolean("hide_seen", false) }
+    // "Ocultar vistas" arranca siempre apagado: no se recuerda entre aperturas de la app.
+    val catalog = CatalogState().also { prefs.edit().remove("hide_seen").apply() }
 
     fun setHideSeen(v: Boolean) {
         catalog.hideSeen = v
-        prefs.edit().putBoolean("hide_seen", v).apply()
     }
 
     private val _apiKey = MutableStateFlow(prefs.getString("tmdb_key", "").orEmpty())
