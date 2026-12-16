@@ -1,6 +1,8 @@
 package com.movistat.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -24,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
@@ -226,14 +227,7 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Películas vistas", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = onCollections) {
-                        Icon(Icons.Filled.Collections, contentDescription = "Colecciones")
-                    }
-                },
-            )
+TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) })
         },
         bottomBar = bottomBar,
         floatingActionButton = {
@@ -259,16 +253,17 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DropdownChip(label = "Orden: ${SORTS[sort]}", options = SORTS) { sort = it }
+                DropdownChip(label = SORTS[sort], options = SORTS) { sort = it }
                 FilterChip(
                     selected = activeCount > 0,
                     onClick = { showFilters = true },
-                    label = { Text(if (activeCount > 0) "Filtros ($activeCount)" else "Filtros") },
+                    label = { Text(if (activeCount > 0) "Filtros ($activeCount)" else "Filtros", maxLines = 1, softWrap = false) },
                 )
+                FilterChip(selected = false, onClick = onCollections, label = { Text("Colecciones", maxLines = 1, softWrap = false) })
             }
             if (activeCount > 0) {
                 LazyRow(
