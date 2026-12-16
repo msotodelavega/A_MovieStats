@@ -37,7 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -166,6 +168,49 @@ fun HomeScreen(
         }
     }
     val count = rows.count { it is FeedRow.Item }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    val activeCount = listOf(onlyFav, onlyThisYear, medium != 0, genre != null, decade != null, minRating != 0).count { it }
+
+    if (showFilters) {
+        ModalBottomSheet(onDismissRequest = { showFilters = false }) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Filtros", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = onlyFav, onClick = { onlyFav = !onlyFav }, label = { Text("Favoritas") })
+                    FilterChip(selected = onlyThisYear, onClick = { onlyThisYear = !onlyThisYear }, label = { Text("Este año") })
+                }
+                DropdownChip(
+                    label = if (medium == 0) "Medio: todos" else "Medio: ${(MEDIUMS + "Sin especificar")[medium - 1]}",
+                    options = listOf("Todos") + MEDIUMS + "Sin especificar",
+                ) { medium = it }
+                DropdownChip(
+                    label = genre?.let { "Género: $it" } ?: "Género: todos",
+                    options = listOf("Todos") + genreOptions,
+                ) { genre = if (it == 0) null else genreOptions[it - 1] }
+                DropdownChip(
+                    label = decade?.let { "Década: ${it}s" } ?: "Década: todas",
+                    options = listOf("Todas") + decadeOptions.map { "${it}s" },
+                ) { decade = if (it == 0) null else decadeOptions[it - 1] }
+                DropdownChip(
+                    label = when (minRating) {
+                        0 -> "Nota: todas"
+                        -1 -> "Sin calificar"
+                        else -> "Nota: ★ ${ratingText(minRating)}+"
+                    },
+                    options = RATING_FILTERS.map { it.first },
+                ) { minRating = RATING_FILTERS[it].second }
+                if (activeCount > 0) {
+                    TextButton(onClick = {
+                        onlyFav = false; onlyThisYear = false; medium = 0; genre = null; decade = null; minRating = 0
+                    }) { Text("Limpiar filtros") }
+                }
+                Button(onClick = { showFilters = false }, modifier = Modifier.fillMaxWidth()) { Text("Ver $count películas") }
+            }
+        }
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) }) },
@@ -192,45 +237,38 @@ fun HomeScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(SORTS.size) { i ->
-                    FilterChip(selected = sort == i, onClick = { sort = i }, label = { Text(SORTS[i]) })
-                }
-                item { FilterChip(selected = onlyFav, onClick = { onlyFav = !onlyFav }, label = { Text("Favoritas") }) }
-                item { FilterChip(selected = false, onClick = onCollections, label = { Text("Colecciones") }) }
-                item {
-                    FilterChip(selected = onlyThisYear, onClick = { onlyThisYear = !onlyThisYear }, label = { Text("Este año") })
-                }
-                item {
-                    DropdownChip(
-                        label = if (medium == 0) "Medio: todos" else "Medio: ${(MEDIUMS + "Sin especificar")[medium - 1]}",
-                        options = listOf("Todos") + MEDIUMS + "Sin especificar",
-                    ) { medium = it }
-                }
-                item {
-                    DropdownChip(
-                        label = genre?.let { "Género: $it" } ?: "Género: todos",
-                        options = listOf("Todos") + genreOptions,
-                    ) { genre = if (it == 0) null else genreOptions[it - 1] }
-                }
-                item {
-                    DropdownChip(
-                        label = decade?.let { "Década: ${it}s" } ?: "Década: todas",
-                        options = listOf("Todas") + decadeOptions.map { "${it}s" },
-                    ) { decade = if (it == 0) null else decadeOptions[it - 1] }
-                }
-                item {
-                    DropdownChip(
-                        label = when (minRating) {
-                            0 -> "Nota: todas"
-                            -1 -> "Sin calificar"
-                            else -> "Nota: ★ ${ratingText(minRating)}+"
-                        },
-                        options = RATING_FILTERS.map { it.first },
-                    ) { minRating = RATING_FILTERS[it].second }
+                DropdownChip(label = "Orden: ${SORTS[sort]}", options = SORTS) { sort = it }
+                FilterChip(
+                    selected = activeCount > 0,
+                    onClick = { showFilters = true },
+                    label = { Text(if (activeCount > 0) "Filtros ($activeCount)" else "Filtros") },
+                )
+                FilterChip(selected = false, onClick = onCollections, label = { Text("Colecciones") })
+            }
+            if (activeCount > 0) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    fun chip(text: String, clear: () -> Unit) = item {
+                        FilterChip(
+                            selected = true,
+                            onClick = clear,
+                            label = { Text(text) },
+                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Quitar filtro", Modifier.size(16.dp)) },
+                        )
+                    }
+                    if (onlyFav) chip("Favoritas") { onlyFav = false }
+                    if (onlyThisYear) chip("Este año") { onlyThisYear = false }
+                    if (medium != 0) chip((MEDIUMS + "Sin especificar")[medium - 1]) { medium = 0 }
+                    genre?.let { g -> chip(g) { genre = null } }
+                    decade?.let { d -> chip("${d}s") { decade = null } }
+                    if (minRating != 0) chip(if (minRating == -1) "Sin calificar" else "★ ${ratingText(minRating)}+") { minRating = 0 }
                 }
             }
             when {
