@@ -20,6 +20,8 @@ class CatalogState {
     /** Década elegida (año de inicio, p. ej. 1990) y país de origen (código ISO). */
     var decade by mutableStateOf<Int?>(null)
     var country by mutableStateOf<String?>(null)
+    /** Duración: 0 = todas, 1 = largometrajes (más de 40 min), 2 = cortometrajes (40 min o menos). */
+    var length by mutableStateOf(0)
     /** Oculta las películas que ya están en Vistas. */
     var hideSeen by mutableStateOf(false)
     /** Plataformas elegidas (ids de TMDB) y sus nombres. */

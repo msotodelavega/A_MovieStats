@@ -129,7 +129,7 @@ object Tmdb {
     suspend fun discover(
         key: String, year: Int?, genres: Set<Int>, sort: String, page: Int,
         providers: Set<Int> = emptySet(), region: String = "CO",
-        decade: Int? = null, country: String? = null, minVotes: Int = 0,
+        decade: Int? = null, country: String? = null, minVotes: Int = 0, length: Int = 0,
     ): List<TmdbItem> {
         val p = mutableMapOf("sort_by" to sort, "include_adult" to "false", "page" to page.toString())
         if (providers.isNotEmpty()) {
@@ -152,6 +152,8 @@ object Tmdb {
             p["primary_release_date.lte"] = p["primary_release_date.lte"]?.let { minOf(it, end) } ?: end
         }
         if (country != null) p["with_origin_country"] = country
+        if (length == 1) p["with_runtime.gte"] = "41"
+        if (length == 2) p["with_runtime.lte"] = "40"
         return fetchItems(key, "/discover/movie", p)
     }
 
