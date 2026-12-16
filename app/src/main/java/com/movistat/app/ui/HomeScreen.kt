@@ -152,7 +152,18 @@ fun HomeScreen(
             3 -> filtered.sortedByDescending { it.movie.year ?: 0 }
             else -> filtered.sortedWith(compareByDescending<MovieEntry> { it.movie.addedAt }.thenByDescending { it.movie.id })
         }
-        if (sort != 0) {
+        if (sort == 1) {
+            val out = mutableListOf<FeedRow>()
+            var last = -1
+            sorted.forEach { e ->
+                if (e.movie.rating != last) {
+                    out += FeedRow.Header(if (e.movie.rating == 0) "Sin calificar" else "★ ${ratingText(e.movie.rating)}")
+                    last = e.movie.rating
+                }
+                out += FeedRow.Item(e)
+            }
+            out
+        } else if (sort != 0) {
             sorted.map { FeedRow.Item(it) }
         } else {
             val out = mutableListOf<FeedRow>()
