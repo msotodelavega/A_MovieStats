@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
@@ -213,7 +214,16 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Películas vistas", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = onCollections) {
+                        Icon(Icons.Filled.Collections, contentDescription = "Colecciones")
+                    }
+                },
+            )
+        },
         bottomBar = bottomBar,
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -248,7 +258,6 @@ fun HomeScreen(
                     onClick = { showFilters = true },
                     label = { Text(if (activeCount > 0) "Filtros ($activeCount)" else "Filtros") },
                 )
-                FilterChip(selected = false, onClick = onCollections, label = { Text("Colecciones") })
             }
             if (activeCount > 0) {
                 LazyRow(
