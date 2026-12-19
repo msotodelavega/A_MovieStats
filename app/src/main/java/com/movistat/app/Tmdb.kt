@@ -9,7 +9,9 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.LocalDate
 
-class TmdbException(message: String) : Exception(message)
+class TmdbException(message: String, val code: Int = 0, val retryAfterSec: Int = 0) : Exception(message) {
+    val notFound get() = code == 404
+}
 
 data class TmdbItem(
     val id: Long,
@@ -314,22 +316,19 @@ object Tmdb {
         }
 
         var title = j.optString("title")
+        // El título en inglés se pide una sola vez, aunque se use en dos sitios.
+        var enCache: String? = null
+        suspend fun enTitle(): String = enCache ?: (
+            try { get(key, "/movie/$id", emptyMap(), language = "en-US").optString("title") } catch (e: TmdbException) { "" }
+            ).also { enCache = it }
         val origLang = j.optString("original_language")
         if (title == j.optString("original_title") && origLang.isNotBlank() && origLang != "es" && origLang != "en") {
             // Sin traducción al español: el título en inglés, si existe.
-            try {
-                val en = get(key, "/movie/$id", emptyMap(), language = "en-US").optString("title")
-                if (en.isNotBlank()) title = en
-            } catch (e: TmdbException) {
-            }
+            val en = enTitle()
+            if (en.isNotBlank()) title = en
         }
         val orig = j.optString("original_title")
-        var enTitle = ""
-        try {
-            enTitle = get(key, "/movie/$id", emptyMap(), language = "en-US").optString("title")
-        } catch (e: TmdbException) {
-        }
-        val alt = listOf(orig, enTitle).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" | ")
+        val alt = listOf(orig, enTitle()).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" | ")
         val kws = parseKeywords(j.optJSONObject("keywords"))
         val col = j.optJSONObject("belongs_to_collection")
         val movie = Movie(
@@ -403,7 +402,23 @@ object Tmdb {
         return (0 until arr.length()).map { parseItem(arr.getJSONObject(it)) }
     }
 
-    private suspend fun get(key: String, path: String, params: Map<String, String>, language: String = "es-MX"): JSONObject =
+    /** Pide a TMDB; ante 429 o error del servidor reintenta hasta 2 veces respetando Retry-After. */
+    private suspend fun get(key: String, path: String, params: Map<String, String>, language: String = "es-MX"): JSONObject {
+        var tries = 0
+        while (true) {
+            try {
+                return getOnce(key, path, params, language)
+            } catch (e: TmdbException) {
+                if ((e.code == 429 || e.code >= 500) && tries++ < 2) {
+                    kotlinx.coroutines.delay((e.retryAfterSec.takeIf { it > 0 } ?: 2).coerceAtMost(10) * 1000L)
+                } else {
+                    throw e
+                }
+            }
+        }
+    }
+
+    private suspend fun getOnce(key: String, path: String, params: Map<String, String>, language: String): JSONObject =
         withContext(Dispatchers.IO) {
             val bearer = key.startsWith("eyJ")
             val all = params + ("language" to language) + if (bearer) emptyMap<String, String>() else mapOf("api_key" to key)
@@ -416,7 +431,9 @@ object Tmdb {
                 if (bearer) conn.setRequestProperty("Authorization", "Bearer $key")
                 val code = conn.responseCode
                 if (code == 401) throw TmdbException("La clave de TMDB no es válida.")
-                if (code !in 200..299) throw TmdbException("TMDB respondió con error ($code).")
+                if (code !in 200..299) {
+                    throw TmdbException("TMDB respondió con error ($code).", code, conn.getHeaderField("Retry-After")?.toIntOrNull() ?: 0)
+                }
                 JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             } catch (e: IOException) {
                 throw TmdbException("Sin conexión a internet o TMDB no responde.")

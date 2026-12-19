@@ -704,72 +704,6 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Completa, una sola vez por película, los datos nuevos (país y reparto ampliado) de las
-     * películas que se registraron antes de que la app los guardara. No toca nada más.
-     */
-    private var voiceBackfilling = false
-
-    /** Marca qué actores de las películas registradas antes son solo voz; una consulta por película. */
-    fun backfillVoices() {
-        val key = _apiKey.value
-        if (key.isBlank() || voiceBackfilling) return
-        val done = prefs.getStringSet("voice_done", emptySet()).orEmpty().toMutableSet()
-        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.tmdbId.toString() !in done }
-        if (todo.isEmpty()) return
-        voiceBackfilling = true
-        viewModelScope.launch {
-            var n = 0
-            try {
-                for (m in todo) {
-                    try {
-                        val voices = Tmdb.voiceActors(key, m.tmdbId!!)
-                        val current = dao.getMovie(m.id) ?: continue
-                        if (voices.isNotEmpty()) dao.updateMovie(current.copy(voiceActors = voices.joinToString(", ")))
-                        done += m.tmdbId.toString()
-                        if (++n % 20 == 0) prefs.edit().putStringSet("voice_done", done).apply()
-                    } catch (e: TmdbException) {
-                        if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
-                    }
-                }
-            } finally {
-                prefs.edit().putStringSet("voice_done", done).apply()
-                voiceBackfilling = false
-            }
-        }
-    }
-
-    private var kwBackfilling = false
-
-    /** Rellena los temas (palabras clave de TMDB) de las películas registradas antes; una consulta por película. */
-    fun backfillKeywords() {
-        val key = _apiKey.value
-        if (key.isBlank() || kwBackfilling) return
-        val done = prefs.getStringSet("kw_done", emptySet()).orEmpty().toMutableSet()
-        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.keywords.isBlank() && it.tmdbId.toString() !in done }
-        if (todo.isEmpty()) return
-        kwBackfilling = true
-        viewModelScope.launch {
-            var n = 0
-            try {
-                for (m in todo) {
-                    try {
-                        val kws = Tmdb.keywords(key, m.tmdbId!!)
-                        val current = dao.getMovie(m.id) ?: continue
-                        if (kws.isNotEmpty()) dao.updateMovie(current.copy(keywords = Tmdb.encodeKeywords(kws)))
-                        done += m.tmdbId.toString()
-                        if (++n % 20 == 0) prefs.edit().putStringSet("kw_done", done).apply()
-                    } catch (e: TmdbException) {
-                        if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
-                    }
-                }
-            } finally {
-                prefs.edit().putStringSet("kw_done", done).apply()
-                kwBackfilling = false
-            }
-        }
-    }
-
     private val collectionCache = mutableMapOf<Long, TmdbCollection>()
 
     /** Colección de TMDB (en caché); guarda también cuántas películas estrenadas tiene. */
@@ -789,93 +723,60 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun collectionSize(id: Long): Int = collectionCache[id]?.released ?: prefs.getInt("colsize_$id", 0)
 
-    fun backfillDetails() {
+    private var maintaining = false
+
+    /**
+     * Mantenimiento único al abrir la app: completa país, reparto, temas, actores de voz, colección
+     * y título en español de las películas registradas antes de que la app guardara esos datos.
+     * Hace UNA sola consulta a TMDB por película pendiente (antes eran cuatro procesos separados) y
+     * recuerda lo hecho en un solo conjunto. Las películas que los procesos anteriores ya completaron
+     * no se vuelven a consultar.
+     */
+    fun runMaintenance() {
         val key = _apiKey.value
-        if (key.isBlank() || backfilling) return
-        val done = prefs.getStringSet("backfilled_ids3", emptySet()).orEmpty().toMutableSet()
-        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.tmdbId.toString() !in done }
+        if (key.isBlank() || maintaining) return
+        fun set(name: String) = prefs.getStringSet(name, emptySet()).orEmpty()
+        val legacy = listOf(set("backfilled_ids3"), set("kw_done"), set("voice_done"), set("titles_mx_ids"))
+        val done = set("maint_v1").toMutableSet()
+        val todo = entries.value.orEmpty().map { it.movie }.filter {
+            val t = it.tmdbId?.toString()
+            t != null && t !in done && !legacy.all { s -> t in s }
+        }
         if (todo.isEmpty()) return
-        backfilling = true
+        maintaining = true
         viewModelScope.launch {
+            var n = 0
             try {
                 for (m in todo) {
                     try {
                         val d = Tmdb.details(key, m.tmdbId!!).movie
-                        val current = dao.getMovie(m.id) ?: continue
-                        val have = current.actors.splitTags()
-                        val extra = d.actors.splitTags().filter { n -> have.none { it.equals(n, ignoreCase = true) } }
-                        dao.updateMovie(
-                            current.copy(
-                                country = d.country.ifBlank { current.country },
-                                altTitle = d.altTitle.ifBlank { current.altTitle },
-                                collectionId = d.collectionId,
-                                collectionName = d.collectionName,
-                                keywords = d.keywords.ifBlank { current.keywords },
-                                voiceActors = d.voiceActors.ifBlank { current.voiceActors },
-                                actors = (have + extra).joinToString(", "),
-                            ),
-                        )
-                        done += m.tmdbId.toString()
-                        prefs.edit().putStringSet("backfilled_ids3", done).apply()
-                    } catch (e: TmdbException) {
-                        val msg = e.message.orEmpty()
-                        if (msg.contains("(404)")) {
-                            // La película ya no existe en TMDB: no volver a intentarlo.
-                            done += m.tmdbId.toString()
-                            prefs.edit().putStringSet("backfilled_ids3", done).apply()
-                        } else {
-                            break // sin conexión, clave inválida o TMDB caído: se reintenta otro día
+                        val current = dao.getMovie(m.id)
+                        if (current != null) {
+                            val have = current.actors.splitTags()
+                            val extra = d.actors.splitTags().filter { x -> have.none { it.equals(x, ignoreCase = true) } }
+                            dao.updateMovie(
+                                current.copy(
+                                    title = d.title.ifBlank { current.title },
+                                    country = d.country.ifBlank { current.country },
+                                    altTitle = d.altTitle.ifBlank { current.altTitle },
+                                    collectionId = d.collectionId,
+                                    collectionName = d.collectionName,
+                                    keywords = d.keywords.ifBlank { current.keywords },
+                                    voiceActors = d.voiceActors.ifBlank { current.voiceActors },
+                                    actors = (have + extra).joinToString(", "),
+                                ),
+                            )
                         }
-                    }
-                }
-            } finally {
-                backfilling = false
-            }
-        }
-    }
-
-    private var backfilling = false
-    private var retitling = false
-
-    /**
-     * Una sola vez por película: pone el título en español latinoamericano (es-MX), como lo trae TMDB ahora.
-     * No toca nada más. Si la película no existe en TMDB, se omite.
-     */
-    fun retitleLatam() {
-        val key = _apiKey.value
-        if (key.isBlank() || retitling) return
-        val done = prefs.getStringSet("titles_mx_ids", emptySet()).orEmpty().toMutableSet()
-        val todo = entries.value.orEmpty().map { it.movie }.filter { it.tmdbId != null && it.tmdbId.toString() !in done }
-        if (todo.isEmpty()) return
-        retitling = true
-        viewModelScope.launch {
-            try {
-                val byId = dao.getMovies().associateBy { it.id }
-                val pending = ArrayList<Movie>()
-                suspend fun flush() {
-                    if (pending.isEmpty()) return
-                    // Un solo guardado por lote: así la app no se recalcula por cada película.
-                    (getApplication<Application>() as MovistatApp).db.withTransaction {
-                        pending.forEach { dao.updateMovie(it) }
-                    }
-                    pending.clear()
-                    prefs.edit().putStringSet("titles_mx_ids", done.toSet()).apply()
-                }
-                for (m in todo) {
-                    try {
-                        val title = Tmdb.details(key, m.tmdbId!!).movie.title
-                        val current = byId[m.id]
-                        if (current != null && title.isNotBlank() && title != current.title) pending += current.copy(title = title)
                         done += m.tmdbId.toString()
-                        if (pending.size >= 50) flush()
+                        if (++n % 20 == 0) prefs.edit().putStringSet("maint_v1", done.toSet()).apply()
                     } catch (e: TmdbException) {
-                        if (e.message.orEmpty().contains("(404)")) done += m.tmdbId.toString() else break
+                        // 404: la película ya no existe en TMDB, no volver a intentarlo. Otro error: se reintenta otro día.
+                        if (e.notFound) done += m.tmdbId.toString() else break
                     }
                 }
-                flush()
-                prefs.edit().putStringSet("titles_mx_ids", done.toSet()).apply()
             } finally {
-                retitling = false
+                prefs.edit().putStringSet("maint_v1", done.toSet()).apply()
+                maintaining = false
             }
         }
     }

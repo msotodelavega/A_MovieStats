@@ -230,9 +230,9 @@ fun CatalogScreen(
     }
 
     // Carga de la primera página cuando cambia la búsqueda o los filtros.
-    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, s.length, region, minVotes, s.sortIdx, s.tab, s.person) {
+    LaunchedEffect(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, s.length, region, minVotes, s.sortIdx, s.tab, s.person, s.retryTick) {
         if (key.isBlank()) return@LaunchedEffect
-        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, s.length, region, minVotes, s.sortIdx, s.tab, s.person?.id)
+        val sig = listOf(key, s.mode, s.query, s.yearText, s.genres, s.providers, s.decade, s.country, s.length, region, minVotes, s.sortIdx, s.tab, s.person?.id, s.retryTick)
         if (sig == s.loadedSig) return@LaunchedEffect
         if (s.query.isNotBlank() || s.yearText.isNotEmpty()) delay(400)
         s.generation++ // invalida cualquier "cargar más" en curso de la búsqueda anterior
@@ -406,6 +406,7 @@ fun CatalogScreen(
                                 )
                             }
                         }
+                        if (s.hideSeen) ClosableChip("Ocultando vistas") { vm.setHideSeen(false) }
                         // Con "Todas" se elige el orden en una fila aparte.
                         if (Tmdb.LISTS[s.tab].first == "all") {
                             DropdownChip(
@@ -417,6 +418,7 @@ fun CatalogScreen(
                         if (s.mode != 0) {
                             item { ClosableChip("Buscar por: ${MODES[s.mode]}") { s.changeMode(0) } }
                         }
+                        if (s.hideSeen) item { ClosableChip("Ocultando vistas") { vm.setHideSeen(false) } }
                         if (year != null) item { ClosableChip("Año $year") { s.yearText = "" } }
                         genres.forEach { g ->
                             item {
@@ -448,7 +450,16 @@ fun CatalogScreen(
                 ) {
                     if (s.loading || picking) item(span = FULL_WIDTH) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     s.error?.let { msg ->
-                        item(span = FULL_WIDTH) { Text(msg, color = MaterialTheme.colorScheme.error) }
+                        item(span = FULL_WIDTH) {
+                            androidx.compose.material3.Card(
+                                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(msg, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Button(onClick = { s.retryTick++ }) { Text("Reintentar") }
+                                }
+                            }
+                        }
                     }
 
                     val chosen = s.person
@@ -485,7 +496,15 @@ fun CatalogScreen(
                     } else {
                         if (!s.loading && s.error == null && shown.isEmpty() && !s.canMore) {
                             item(span = FULL_WIDTH) {
-                                Text("Sin resultados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Sin resultados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (filtersActive || s.hideSeen) {
+                                            OutlinedButton(onClick = { s.clearFilters(); vm.setHideSeen(false) }) { Text("Quitar filtros") }
+                                        }
+                                        OutlinedButton(onClick = onManual) { Text("Agregar manualmente") }
+                                    }
+                                }
                             }
                         }
                         items(shown, key = { it.id }) { movie ->
@@ -711,7 +730,7 @@ private fun FiltersSheet(s: CatalogState, key: String, region: String, regionNam
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { s.yearText = ""; s.genres = emptySet(); s.providers = emptySet(); s.decade = null; s.country = null; s.length = 0; s.sortIdx = 0 },
+                    onClick = { s.clearFilters(); onHideSeen(false) },
                     modifier = Modifier.weight(1f),
                 ) { Text("Limpiar") }
                 Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Listo") }
@@ -849,6 +868,7 @@ private fun KeyCard(onSave: (String) -> Unit) {
 @Composable
 private fun KeyDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var value by remember { mutableStateOf(current) }
+    var visible by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -860,6 +880,11 @@ private fun KeyDialog(current: String, onSave: (String) -> Unit, onDismiss: () -
                     onValueChange = { value = it },
                     label = { Text("API Key o token de lectura") },
                     singleLine = true,
+                    visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+                        else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(onClick = { visible = !visible }) { Text(if (visible) "Ocultar" else "Ver") }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(onClick = { clipboard.getText()?.text?.let { value = it.trim() } }) {

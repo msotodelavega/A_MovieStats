@@ -22,6 +22,8 @@ class CatalogState {
     var country by mutableStateOf<String?>(null)
     /** Duración: 0 = todas, 1 = largometrajes (más de 40 min), 2 = cortometrajes (40 min o menos). */
     var length by mutableStateOf(0)
+    /** Sube al tocar «Reintentar» para volver a pedir la lista tras un error. */
+    var retryTick by mutableIntStateOf(0)
     /** Oculta las películas que ya están en Vistas. */
     var hideSeen by mutableStateOf(false)
     /** Plataformas elegidas (ids de TMDB) y sus nombres. */
@@ -46,6 +48,12 @@ class CatalogState {
     var generation = 0
 
     val grid = LazyGridState()
+
+    /** Quita todos los filtros (no toca el texto de búsqueda). */
+    fun clearFilters() {
+        yearText = ""; genres = emptySet(); providers = emptySet(); decade = null; country = null; length = 0; sortIdx = 0
+        if (mode != 0) changeMode(0)
+    }
 
     fun changeMode(i: Int) {
         mode = i

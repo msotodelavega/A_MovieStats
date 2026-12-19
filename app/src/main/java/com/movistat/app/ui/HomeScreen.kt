@@ -38,6 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -275,7 +276,7 @@ TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) })
                             selected = true,
                             onClick = clear,
                             label = { Text(text) },
-                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Quitar filtro", Modifier.size(16.dp)) },
+                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Quitar filtro $text", Modifier.size(16.dp)) },
                         )
                     }
                     if (onlyFav) chip("Favoritas") { onlyFav = false }
@@ -369,18 +370,24 @@ private fun MovieTile(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: 
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
-            Icon(
-                if (m.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
-                tint = if (m.favorite) Color(0xFFE53935) else Color.White,
-                modifier = Modifier
+            // El área táctil mide 48 dp aunque el círculo se vea de 28 dp.
+            Box(
+                Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(28.dp)
-                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
-                    .clickable(onClick = onToggleFavorite)
-                    .padding(4.dp),
-            )
+                    .minimumInteractiveComponentSize()
+                    .clickable(onClick = onToggleFavorite),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (m.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (m.favorite) "Quitar de favoritas" else "Marcar como favorita",
+                    tint = if (m.favorite) Color(0xFFE53935) else Color.White,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                        .padding(4.dp),
+                )
+            }
         }
         Text(
             m.title,

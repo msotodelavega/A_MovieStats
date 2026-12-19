@@ -110,7 +110,7 @@ fun computeStats(entries: List<MovieEntry>, year: Int?, includeVoices: Boolean =
 
     val rated = distinctMovies.filter { it.rating > 0 }
     val buckets = MutableList(10) { 0 }
-    rated.forEach { buckets[it.rating - 1]++ }
+    rated.forEach { buckets[(it.rating - 1).coerceIn(0, buckets.lastIndex)]++ }
 
     val timeline: List<Pair<String, Int>> = if (year != null) {
         val perMonth = pairs.filter { it.second.dateEpochDay != 0L && it.second.datePrecision <= 1 }

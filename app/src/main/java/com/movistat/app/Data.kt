@@ -160,7 +160,7 @@ interface MovieDao {
     suspend fun deleteViewing(viewing: Viewing)
 }
 
-@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 10, exportSchema = false)
+@Database(entities = [Movie::class, Viewing::class, WatchItem::class], version = 10, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): MovieDao
 }

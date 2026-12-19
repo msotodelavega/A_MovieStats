@@ -226,10 +226,10 @@ object Backup {
                 director = o.optString("director"),
                 genres = o.optString("genres"),
                 actors = o.optString("actors"),
-                runtimeMin = if (o.has("runtimeMin")) o.optInt("runtimeMin") else null,
+                runtimeMin = if (o.has("runtimeMin")) o.optInt("runtimeMin").takeIf { it > 0 } else null,
                 posterPath = o.optString("poster").takeIf { it.isNotEmpty() }?.let { restoredPosters[it] }
                     ?: o.optString("posterUrl").takeIf { it.isNotEmpty() },
-                rating = o.optInt("rating"),
+                rating = o.optInt("rating").coerceIn(0, 10),
                 review = o.optString("review"),
                 favorite = o.optBoolean("favorite"),
                 tmdbId = tmdb,
@@ -254,8 +254,8 @@ object Backup {
                         medium = v.optString("medium", ""),
                         companions = v.optString("companions"),
                         notes = v.optString("notes"),
-                        datePrecision = v.optInt("datePrecision", 0),
-                        minuteOfDay = v.optInt("minuteOfDay", -1),
+                        datePrecision = v.optInt("datePrecision", 0).coerceIn(0, 2),
+                        minuteOfDay = v.optInt("minuteOfDay", -1).takeIf { it in 0..1439 } ?: -1,
                     ),
                 )
             }
