@@ -150,66 +150,215 @@ object ShareCard {
     /** Cuántas películas caben en la galería en cuadrícula (9 por imagen, hasta 30 imágenes). */
     const val MAX_GRID_MOVIES = PER_PAGE * MAX_IMAGES
 
-    /** Una imagen vertical (9:16, como los estados) con una cuadrícula de hasta 9 pósters y su nota. */
+    private fun paintText(size: Float, color: Int, bold: Boolean = false, italic: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size
+        this.color = color
+        typeface = Typeface.create(Typeface.DEFAULT, when { bold && italic -> Typeface.BOLD_ITALIC; bold -> Typeface.BOLD; italic -> Typeface.ITALIC; else -> Typeface.NORMAL })
+    }
+
+    private fun textBlock(text: String, size: Float, color: Int, width: Int, lines: Int, bold: Boolean = false, italic: Boolean = false): StaticLayout {
+        val tp = paintText(size, color, bold, italic)
+        return StaticLayout.Builder.obtain(text, 0, text.length, tp, width.coerceAtLeast(10))
+            .setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.08f).build()
+    }
+
+    private fun Canvas.drawBlock(l: StaticLayout, x: Float, y: Float) {
+        save(); translate(x, y); l.draw(this); restore()
+    }
+
+    private val GOLD = Color.parseColor("#FFB020")
+    private val MUTED = Color.parseColor("#C4C4D2")
+
+    private fun drawBackground(c: Canvas, poster: Bitmap?) {
+        c.drawRect(0f, 0f, GW.toFloat(), GH.toFloat(), Paint().apply { color = Color.parseColor("#0E0E14") })
+        if (poster != null) {
+            // Póster reducido y estirado: queda un fondo difuminado con los colores de la película.
+            val tiny = Bitmap.createScaledBitmap(poster, 18, 28, true)
+            c.drawBitmap(tiny, null, RectF(0f, 0f, GW.toFloat(), GH.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        c.drawRect(
+            0f, 0f, GW.toFloat(), GH.toFloat(),
+            Paint().apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, GH.toFloat(),
+                    intArrayOf(Color.parseColor("#CC0E0E14"), Color.parseColor("#E60E0E14"), Color.parseColor("#F20E0E14")),
+                    null, Shader.TileMode.CLAMP,
+                )
+            },
+        )
+        // Marco dorado
+        c.drawRoundRect(
+            RectF(28f, 28f, GW - 28f, GH - 28f), 54f, 54f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f; color = Color.parseColor("#B3FFB020") },
+        )
+    }
+
+    /** Dibuja un póster con borde y, encima, su título, año y nota sobre un degradado. */
+    private fun drawCell(c: Canvas, poster: Bitmap?, rect: RectF, e: MovieEntry, overlay: Boolean = true) {
+        val m = e.movie
+        val w = rect.width()
+        val radius = (w * 0.06f).coerceIn(16f, 36f)
+        val clip = android.graphics.Path().apply { addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW) }
+        c.save()
+        c.clipPath(clip)
+        if (poster != null) {
+            val scale = maxOf(rect.width() / poster.width, rect.height() / poster.height)
+            val sw = rect.width() / scale
+            val sh = rect.height() / scale
+            val sx = (poster.width - sw) / 2f
+            val sy = (poster.height - sh) / 2f
+            c.drawBitmap(poster, android.graphics.Rect(sx.toInt(), sy.toInt(), (sx + sw).toInt(), (sy + sh).toInt()), rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        } else {
+            c.drawRect(rect, Paint().apply { color = Color.parseColor("#2A2A38") })
+        }
+        if (overlay) {
+            val band = rect.height() * 0.42f
+            c.drawRect(
+                rect.left, rect.bottom - band, rect.right, rect.bottom,
+                Paint().apply {
+                    shader = LinearGradient(0f, rect.bottom - band, 0f, rect.bottom, Color.TRANSPARENT, Color.parseColor("#F2000000"), Shader.TileMode.CLAMP)
+                },
+            )
+            val pad = w * 0.06f
+            val tw = (w - pad * 2).toInt()
+            val line2 = listOfNotNull(m.year?.toString(), if (m.rating > 0) "★ ${ratingText(m.rating)}" else null).joinToString("  ·  ")
+            val l2 = if (line2.isNotBlank()) textBlock(line2, w * 0.082f, GOLD, tw, 1, bold = true) else null
+            val l1 = textBlock(m.title, w * 0.1f, Color.WHITE, tw, 2, bold = true)
+            var y = rect.bottom - pad - (l2?.height ?: 0) - l1.height - 6f
+            c.drawBlock(l1, rect.left + pad, y)
+            y += l1.height + 6f
+            l2?.let { c.drawBlock(it, rect.left + pad, y) }
+        }
+        c.restore()
+        c.drawRoundRect(
+            rect, radius, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.parseColor("#55FFFFFF") },
+        )
+    }
+
+    /** Repartición equilibrada: 10 películas → 5 + 5 en vez de 9 + 1. */
+    private fun balancedPages(list: List<MovieEntry>): List<List<MovieEntry>> {
+        if (list.isEmpty()) return emptyList()
+        val pages = (list.size + PER_PAGE - 1) / PER_PAGE
+        val base = list.size / pages
+        val extra = list.size % pages
+        var from = 0
+        return (0 until pages).map { i ->
+            val size = base + if (i < extra) 1 else 0
+            list.subList(from, from + size).also { from += size }
+        }
+    }
+
+    /**
+     * Una imagen vertical (9:16, como los estados de WhatsApp e Instagram). La distribución se adapta
+     * a cuántas películas lleva: 1 grande con su reseña, 2-3 en tarjetas con datos, 4 en 2×2, 5-6 en
+     * 2×3 y 7-9 en 3×3. Cada póster lleva su título, año y nota.
+     */
     private suspend fun renderGrid(ctx: Context, loader: ImageLoader, page: List<MovieEntry>, title: String, index: Int, pages: Int): Bitmap {
         val bmp = Bitmap.createBitmap(GW, GH, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawRect(
-            0f, 0f, GW.toFloat(), GH.toFloat(),
-            Paint().apply { shader = LinearGradient(0f, 0f, 0f, GH.toFloat(), Color.parseColor("#1B1B27"), Color.parseColor("#0E0E14"), Shader.TileMode.CLAMP) },
-        )
-        val head = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 68f; color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
-        val shown = TextUtils.ellipsize(title, head, (GW - 120).toFloat(), TextUtils.TruncateAt.END).toString()
-        c.drawText(shown, 60f, 150f, head)
-        val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 36f; color = Color.parseColor("#B8B8C6") }
-        c.drawText(if (pages > 1) "${index + 1} de $pages" else "${page.size} películas", 60f, 215f, sub)
+        val posters = page.map { loadPoster(ctx, it.movie.posterPath, loader) }
+        drawBackground(c, posters.firstOrNull { it != null })
 
-        val cw = 300f
-        val ch = 450f
-        val gap = 30f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val badge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B3000000") }
-        val star = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f; color = Color.parseColor("#FFB020"); typeface = Typeface.DEFAULT_BOLD }
-        page.forEachIndexed { i, e ->
-            val x = 60f + (i % 3) * (cw + gap)
-            val y = 290f + (i / 3) * (ch + gap)
-            val rect = RectF(x, y, x + cw, y + ch)
-            val poster = loadPoster(ctx, e.movie.posterPath, loader)
-            val clip = android.graphics.Path().apply { addRoundRect(rect, 22f, 22f, android.graphics.Path.Direction.CW) }
-            c.save()
-            c.clipPath(clip)
-            if (poster != null) {
-                val scale = maxOf(cw / poster.width, ch / poster.height)
-                val sw = cw / scale
-                val sh = ch / scale
-                val sx = (poster.width - sw) / 2f
-                val sy = (poster.height - sh) / 2f
-                c.drawBitmap(poster, android.graphics.Rect(sx.toInt(), sy.toInt(), (sx + sw).toInt(), (sy + sh).toInt()), rect, paint)
-            } else {
-                c.drawRect(rect, Paint().apply { color = Color.parseColor("#2A2A38") })
-                val t = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 32f; color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
-                val l = StaticLayout.Builder.obtain(e.movie.title, 0, e.movie.title.length, t, (cw - 40).toInt())
-                    .setMaxLines(5).setEllipsize(TextUtils.TruncateAt.END).build()
-                c.save(); c.translate(x + 20f, y + 40f); l.draw(c); c.restore()
+        // Cabecera
+        val left = 80f
+        val inner = GW - 160
+        val head = paintText(72f, Color.WHITE, bold = true)
+        c.drawText(TextUtils.ellipsize(title, head, inner.toFloat(), TextUtils.TruncateAt.END).toString(), left, 150f, head)
+        val rated = page.map { it.movie.rating }.filter { it > 0 }
+        val sub = buildString {
+            append(if (page.size == 1) "1 película" else "${page.size} películas")
+            if (rated.isNotEmpty()) append("  ·  promedio ★ ${String.format(java.util.Locale.US, "%.1f", rated.average() / 2.0)}")
+            if (pages > 1) append("  ·  ${index + 1} de $pages")
+        }
+        c.drawText(sub, left, 214f, paintText(38f, MUTED))
+        c.drawRoundRect(RectF(left, 240f, left + 140f, 247f), 4f, 4f, Paint().apply { color = GOLD })
+
+        val top = 290f
+        val zoneH = 1440f
+        val n = page.size
+        when {
+            n == 1 -> {
+                val e = page[0]
+                val pw = 660f
+                val ph = 990f
+                val rect = RectF((GW - pw) / 2f, top, (GW + pw) / 2f, top + ph)
+                drawCell(c, posters[0], rect, e, overlay = false)
+                var y = top + ph + 36f
+                val m = e.movie
+                val l1 = textBlock(m.title, 58f, Color.WHITE, inner, 2, bold = true)
+                c.drawBlock(l1, left, y); y += l1.height + 8f
+                val meta = listOfNotNull(m.year?.toString(), m.director.takeIf { it.isNotBlank() }?.substringBefore(","), if (m.rating > 0) "★ ${ratingText(m.rating)}/5" else null).joinToString("  ·  ")
+                if (meta.isNotBlank()) { val l2 = textBlock(meta, 38f, GOLD, inner, 1, bold = true); c.drawBlock(l2, left, y); y += l2.height + 10f }
+                if (m.review.isNotBlank() && y < GH - 260f) {
+                    val lines = ((GH - 230f - y) / 46f).toInt().coerceIn(1, 4)
+                    c.drawBlock(textBlock("“" + m.review.trim() + "”", 36f, Color.parseColor("#E8E8F0"), inner, lines, italic = true), left, y)
+                }
             }
-            c.restore()
-            if (e.movie.rating > 0) {
-                val label = "★ ${ratingText(e.movie.rating)}"
-                val bw = star.measureText(label) + 28f
-                c.drawRoundRect(RectF(x + 12f, y + ch - 62f, x + 12f + bw, y + ch - 12f), 14f, 14f, badge)
-                c.drawText(label, x + 26f, y + ch - 26f, star)
+            n <= 3 -> {
+                val gap = 36f
+                val ch = minOf(660f, (zoneH - (n - 1) * gap) / n)
+                val startY = top + (zoneH - (ch * n + gap * (n - 1))) / 2f
+                page.forEachIndexed { i, e ->
+                    val y = startY + i * (ch + gap)
+                    c.drawRoundRect(RectF(60f, y - 14f, GW - 60f, y + ch + 14f), 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#14FFFFFF") })
+                    val pw = ch * 2f / 3f
+                    drawCell(c, posters[i], RectF(left, y, left + pw, y + ch), e, overlay = false)
+                    val tx = left + pw + 36f
+                    val tw = (GW - 80f - tx).toInt()
+                    val m = e.movie
+                    var ty = y + 8f
+                    val tsize = if (n == 2) 56f else 46f
+                    val lt = textBlock(m.title, tsize, Color.WHITE, tw, 3, bold = true)
+                    c.drawBlock(lt, tx, ty); ty += lt.height + 10f
+                    val meta = listOfNotNull(m.year?.toString(), m.director.takeIf { it.isNotBlank() }?.substringBefore(",")).joinToString("  ·  ")
+                    if (meta.isNotBlank()) { val l = textBlock(meta, tsize * 0.6f, MUTED, tw, 2); c.drawBlock(l, tx, ty); ty += l.height + 14f }
+                    if (m.rating > 0) {
+                        val l = textBlock("★ ${ratingText(m.rating)}/5", tsize * 0.95f, GOLD, tw, 1, bold = true)
+                        c.drawBlock(l, tx, ty); ty += l.height + 14f
+                    }
+                    if (m.genres.isNotBlank() && ty < y + ch - 60f) {
+                        val l = textBlock(m.genres, tsize * 0.5f, MUTED, tw, 1); c.drawBlock(l, tx, ty); ty += l.height + 14f
+                    }
+                    if (m.review.isNotBlank() && n == 2) {
+                        val lines = ((y + ch - ty) / (tsize * 0.8f)).toInt().coerceIn(0, 6)
+                        if (lines > 0) c.drawBlock(textBlock("“" + m.review.trim() + "”", tsize * 0.62f, Color.parseColor("#E8E8F0"), tw, lines, italic = true), tx, ty)
+                    }
+                }
+            }
+            else -> {
+                val cols = if (n == 4 || n >= 7) (if (n == 4) 2 else 3) else 2
+                val rows = (n + cols - 1) / cols
+                val gap = 30f
+                val maxW = (inner - gap * (cols - 1)) / cols
+                val maxH = (zoneH - gap * (rows - 1)) / rows
+                // Pósters 2:3: el ancho lo limita el espacio disponible en ancho o en alto.
+                val cw = minOf(maxW, maxH * 2f / 3f)
+                val chh = cw * 1.5f
+                val gridW = cw * cols + gap * (cols - 1)
+                val gridH = chh * rows + gap * (rows - 1)
+                val sx = (GW - gridW) / 2f
+                val sy = top + (zoneH - gridH) / 2f
+                page.forEachIndexed { i, e ->
+                    val x = sx + (i % cols) * (cw + gap)
+                    val y = sy + (i / cols) * (chh + gap)
+                    drawCell(c, posters[i], RectF(x, y, x + cw, y + chh), e)
+                }
             }
         }
 
+        // Pie con el logo
         val logo = ContextCompat.getDrawable(ctx, R.drawable.ic_launcher_foreground)
-        val ls = 130
-        val lx = 50
-        val ly = GH - ls - 40
-        c.drawRoundRect(RectF(lx + 20f, ly + 20f, (lx + ls - 20).toFloat(), (ly + ls - 20).toFloat()), 22f, 22f, Paint().apply { color = Color.WHITE })
+        val ls = 120
+        val brand = paintText(46f, Color.WHITE, bold = true)
+        val bw = brand.measureText("MovieStats")
+        val lx = ((GW - (ls + 12 + bw)) / 2f).toInt()
+        val ly = GH - ls - 56
+        c.drawRoundRect(RectF(lx + 18f, ly + 18f, (lx + ls - 18).toFloat(), (ly + ls - 18).toFloat()), 22f, 22f, Paint().apply { color = Color.WHITE })
         logo?.setBounds(lx, ly, lx + ls, ly + ls)
         logo?.draw(c)
-        val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 46f; color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
-        c.drawText("MovieStats", (lx + ls + 10).toFloat(), ly + ls / 2f + 16f, brand)
+        c.drawText("MovieStats", (lx + ls + 12).toFloat(), ly + ls / 2f + 16f, brand)
         return bmp
     }
 
@@ -225,7 +374,7 @@ object ShareCard {
             val loader = ImageLoader(ctx)
             val out = ArrayList<File>()
             if (grid) {
-                val pages = entries.take(MAX_GRID_MOVIES).chunked(PER_PAGE)
+                val pages = balancedPages(entries.take(MAX_GRID_MOVIES))
                 pages.forEachIndexed { i, page ->
                     val bmp = renderGrid(ctx, loader, page, title, i, pages.size)
                     val f = File(dir, "movistats-galeria-${i + 1}.png")

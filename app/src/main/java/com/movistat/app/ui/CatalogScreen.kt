@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -317,6 +318,9 @@ fun CatalogScreen(
 
     val selecting = s.selected.isNotEmpty()
     var batchDialog by remember { mutableStateOf(false) }
+    var galleryDialog by remember { mutableStateOf(false) }
+    var creatingGallery by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var batchProgress by remember { mutableStateOf<Int?>(null) }
     BackHandler(enabled = selecting) { s.selected.clear() }
 
@@ -369,6 +373,11 @@ fun CatalogScreen(
                     navigationIcon = {
                         IconButton(onClick = { s.selected.clear() }) {
                             Icon(Icons.Filled.Close, contentDescription = "Cancelar la selección")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { galleryDialog = true }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Crear galería para estados de WhatsApp o Instagram")
                         }
                     },
                 )
@@ -596,11 +605,45 @@ fun CatalogScreen(
         }
     }
 
+    if (galleryDialog) {
+        GalleryDialog(
+            count = s.selected.size,
+            defaultTitle = "Quiero ver",
+            onDismiss = { galleryDialog = false },
+            onCreate = { title, grid ->
+                galleryDialog = false
+                // Películas del catálogo (aún sin registrar): se muestran con su póster, título y año.
+                val chosen = s.selected.values.map { t ->
+                    com.movistat.app.MovieEntry(
+                        Movie(
+                            title = t.title, year = t.year,
+                            posterPath = t.posterPath?.let { p -> "${Tmdb.IMAGE_BASE}w500$p" },
+                        ),
+                        emptyList(),
+                    )
+                }
+                scope.launch {
+                    creatingGallery = true
+                    runCatching { ShareCard.shareGallery(context, chosen, title, grid) }
+                    creatingGallery = false
+                    s.selected.clear()
+                }
+            },
+        )
+    }
     if (batchDialog) {
         BatchSeenDialog(
             count = s.selected.size,
             onConfirm = { date, precision, medium -> batchDialog = false; runBatch(true, date, precision, medium) },
             onDismiss = { batchDialog = false },
+        )
+    }
+    if (creatingGallery) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("Creando imágenes…") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
         )
     }
     batchProgress?.let { done ->

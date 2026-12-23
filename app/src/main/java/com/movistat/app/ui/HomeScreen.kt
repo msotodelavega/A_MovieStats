@@ -203,40 +203,20 @@ fun HomeScreen(
     fun toggle(id: Long) { if (id in selectedIds) selectedIds.remove(id) else selectedIds.add(id) }
 
     if (galleryDialog) {
-        var title by remember { mutableStateOf("Mis películas") }
-        var grid by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { galleryDialog = false },
-            title = { Text("Galería para estado de WhatsApp") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${selectedIds.size} películas seleccionadas", style = MaterialTheme.typography.bodyMedium)
-                    FilterChip(selected = grid, onClick = { grid = true }, label = { Text("Cuadrícula: 9 pósters por imagen") })
-                    FilterChip(selected = !grid, onClick = { grid = false }, label = { Text("Una imagen por película") })
-                    if (grid) {
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Título de la galería") }, singleLine = true)
-                    }
-                    Text(
-                        "Se abrirá el menú de compartir con todas las imágenes: elige WhatsApp y luego «Mi estado». " +
-                            "WhatsApp admite hasta 30 imágenes a la vez.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        GalleryDialog(
+            count = selectedIds.size,
+            defaultTitle = "Mis películas",
+            onDismiss = { galleryDialog = false },
+            onCreate = { title, grid ->
+                galleryDialog = false
+                val chosen = rows.filterIsInstance<FeedRow.Item>().map { it.entry }.filter { it.movie.id in selectedIds }
+                scope.launch {
+                    creating = true
+                    runCatching { ShareCard.shareGallery(context, chosen, title, grid) }
+                    creating = false
+                    selectedIds.clear()
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    galleryDialog = false
-                    val chosen = rows.filterIsInstance<FeedRow.Item>().map { it.entry }.filter { it.movie.id in selectedIds }
-                    scope.launch {
-                        creating = true
-                        runCatching { ShareCard.shareGallery(context, chosen, title.trim().ifBlank { "Mis películas" }, grid) }
-                        creating = false
-                        selectedIds.clear()
-                    }
-                }) { Text("Crear") }
-            },
-            dismissButton = { TextButton(onClick = { galleryDialog = false }) { Text("Cancelar") } },
         )
     }
     if (creating) {
