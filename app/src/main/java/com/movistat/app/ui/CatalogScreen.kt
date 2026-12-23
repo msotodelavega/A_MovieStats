@@ -580,8 +580,8 @@ fun CatalogScreen(
                             MovieTile(
                                 movie, seen, watch.any { it.tmdbId == movie.id },
                                 selected = movie.id in s.selected,
-                                onLongClick = { if (!seen) toggleSelect(movie) },
-                            ) { if (selecting && !seen) toggleSelect(movie) else pick(movie) }
+                                onLongClick = { toggleSelect(movie) },
+                            ) { if (selecting) toggleSelect(movie) else pick(movie) }
                         }
                     }
                     if (s.page >= MAX_PAGES && !s.canMore) {
@@ -613,8 +613,9 @@ fun CatalogScreen(
             onCreate = { title, grid ->
                 galleryDialog = false
                 // Películas del catálogo (aún sin registrar): se muestran con su póster, título y año.
+                // Si ya la tienes registrada se usa tu registro (con tu nota y reseña).
                 val chosen = s.selected.values.map { t ->
-                    com.movistat.app.MovieEntry(
+                    entries.orEmpty().firstOrNull { it.movie.tmdbId == t.id } ?: com.movistat.app.MovieEntry(
                         Movie(
                             title = t.title, year = t.year,
                             posterPath = t.posterPath?.let { p -> "${Tmdb.IMAGE_BASE}w500$p" },
