@@ -344,6 +344,61 @@ class MovistatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Resultado de agregar varias películas a la vez. */
+    class BatchResult(val added: Int, val skipped: Int, val failed: Int, val createdIds: List<Long>)
+
+    /**
+     * Agrega varias películas del catálogo de una vez, a Vistas (con la misma fecha y medio) o a Por ver.
+     * Las que ya están registradas se omiten. [onProgress] recibe cuántas van procesadas.
+     */
+    suspend fun addBatch(
+        items: List<TmdbItem>, asSeen: Boolean, date: Long, precision: Int, medium: String, onProgress: (Int) -> Unit,
+    ): BatchResult {
+        var added = 0
+        var skipped = 0
+        var failed = 0
+        val created = mutableListOf<Long>()
+        items.forEachIndexed { i, item ->
+            try {
+                val seenAlready = dao.getMovies().any { it.tmdbId == item.id }
+                if (seenAlready) {
+                    skipped++
+                } else if (!asSeen) {
+                    if (dao.getWatch().any { it.tmdbId == item.id }) {
+                        skipped++
+                    } else {
+                        dao.insertWatch(WatchItem(item.id, item.title, item.year, item.posterPath, todayEpochDay()))
+                        added++
+                    }
+                } else {
+                    val d = Tmdb.details(_apiKey.value, item.id)
+                    val local = d.posterPath?.let { downloadPoster("${Tmdb.IMAGE_BASE}w500$it") }
+                    saveLock.withLock {
+                        dao.deleteWatch(item.id)
+                        val id = dao.insertMovie(d.movie.copy(posterPath = local, addedAt = System.currentTimeMillis()))
+                        dao.insertViewing(Viewing(movieId = id, dateEpochDay = date, datePrecision = precision, medium = medium))
+                        created += id
+                    }
+                    added++
+                }
+            } catch (e: TmdbException) {
+                failed++
+            }
+            onProgress(i + 1)
+        }
+        return BatchResult(added, skipped, failed, created)
+    }
+
+    /** Deshace un [addBatch] a Vistas: borra las películas que creó. */
+    fun undoBatch(ids: List<Long>) {
+        viewModelScope.launch {
+            saveLock.withLock {
+                val all = dao.getMovies().associateBy { it.id }
+                ids.forEach { id -> all[id]?.let { dao.deleteMovie(it) } }
+            }
+        }
+    }
+
     fun removeFromWatchlist(tmdbId: Long) {
         viewModelScope.launch { dao.deleteWatch(tmdbId) }
     }

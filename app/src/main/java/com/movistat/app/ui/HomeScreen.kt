@@ -1,6 +1,17 @@
 package com.movistat.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -182,6 +193,60 @@ fun HomeScreen(
         }
     }
     val count = rows.count { it is FeedRow.Item }
+    val selectedIds = remember { mutableStateListOf<Long>() }
+    val selecting = selectedIds.isNotEmpty()
+    var galleryDialog by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = selecting) { selectedIds.clear() }
+    fun toggle(id: Long) { if (id in selectedIds) selectedIds.remove(id) else selectedIds.add(id) }
+
+    if (galleryDialog) {
+        var title by remember { mutableStateOf("Mis películas") }
+        var grid by remember { mutableStateOf(true) }
+        AlertDialog(
+            onDismissRequest = { galleryDialog = false },
+            title = { Text("Galería para estado de WhatsApp") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${selectedIds.size} películas seleccionadas", style = MaterialTheme.typography.bodyMedium)
+                    FilterChip(selected = grid, onClick = { grid = true }, label = { Text("Cuadrícula: 9 pósters por imagen") })
+                    FilterChip(selected = !grid, onClick = { grid = false }, label = { Text("Una imagen por película") })
+                    if (grid) {
+                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Título de la galería") }, singleLine = true)
+                    }
+                    Text(
+                        "Se abrirá el menú de compartir con todas las imágenes: elige WhatsApp y luego «Mi estado». " +
+                            "WhatsApp admite hasta 30 imágenes a la vez.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    galleryDialog = false
+                    val chosen = rows.filterIsInstance<FeedRow.Item>().map { it.entry }.filter { it.movie.id in selectedIds }
+                    scope.launch {
+                        creating = true
+                        runCatching { ShareCard.shareGallery(context, chosen, title.trim().ifBlank { "Mis películas" }, grid) }
+                        creating = false
+                        selectedIds.clear()
+                    }
+                }) { Text("Crear") }
+            },
+            dismissButton = { TextButton(onClick = { galleryDialog = false }) { Text("Cancelar") } },
+        )
+    }
+    if (creating) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("Creando imágenes…") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+        )
+    }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val activeCount = listOf(onlyFav, onlyThisYear, medium != 0, genre != null, decade != null, minRating != 0).count { it }
 
@@ -228,7 +293,23 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) })
+            if (selecting) {
+                TopAppBar(
+                    title = { Text("${selectedIds.size} seleccionadas", fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { selectedIds.clear() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancelar la selección")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { galleryDialog = true }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Crear galería para estado de WhatsApp")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) })
+            }
         },
         bottomBar = bottomBar,
         floatingActionButton = {
@@ -339,7 +420,9 @@ TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) })
                             )
                             is FeedRow.Item -> MovieTile(
                                 entry = row.entry,
-                                onClick = { onOpen(row.entry.movie.id) },
+                                selected = row.entry.movie.id in selectedIds,
+                                onLongClick = { toggle(row.entry.movie.id) },
+                                onClick = { if (selecting) toggle(row.entry.movie.id) else onOpen(row.entry.movie.id) },
                                 onToggleFavorite = { vm.updateMovie(row.entry.movie.copy(favorite = !row.entry.movie.favorite)) },
                             )
                         }
@@ -351,12 +434,26 @@ TopAppBar(title = { Text("Películas vistas", fontWeight = FontWeight.Bold) })
 }
 
 /** Igual que en el Catálogo: póster grande, título y año; encima la nota y el corazón de favorita. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MovieTile(entry: MovieEntry, onClick: () -> Unit, onToggleFavorite: () -> Unit) {
+private fun MovieTile(entry: MovieEntry, selected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit, onToggleFavorite: () -> Unit) {
     val m = entry.movie
-    Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box {
             Poster(m.posterPath, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+            if (selected) {
+                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = "Seleccionada",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(40.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(6.dp),
+                )
+            }
             if (m.rating > 0) {
                 Text(
                     "★ ${ratingText(m.rating)}",

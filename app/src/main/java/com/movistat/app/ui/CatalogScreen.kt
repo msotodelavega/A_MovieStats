@@ -2,7 +2,13 @@ package com.movistat.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.movistat.app.MEDIUMS
+import com.movistat.app.todayEpochDay
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
@@ -308,6 +315,32 @@ fun CatalogScreen(
             }
     }
 
+    val selecting = s.selected.isNotEmpty()
+    var batchDialog by remember { mutableStateOf(false) }
+    var batchProgress by remember { mutableStateOf<Int?>(null) }
+    BackHandler(enabled = selecting) { s.selected.clear() }
+
+    fun toggleSelect(item: TmdbItem) {
+        if (item.id in s.selected) s.selected.remove(item.id) else s.selected[item.id] = item
+    }
+
+    fun runBatch(asSeen: Boolean, date: Long, precision: Int, medium: String) {
+        val items = s.selected.values.toList()
+        scope.launch {
+            batchProgress = 0
+            val r = vm.addBatch(items, asSeen, date, precision, medium) { batchProgress = it }
+            batchProgress = null
+            s.selected.clear()
+            val what = if (asSeen) "a Vistas" else "a Por ver"
+            val msg = buildString {
+                append("${r.added} agregadas $what")
+                if (r.skipped > 0) append(" · ${r.skipped} ya estaban")
+                if (r.failed > 0) append(" · ${r.failed} fallaron")
+            }
+            if (asSeen && r.createdIds.isNotEmpty()) feedback.show(msg, "Deshacer") { vm.undoBatch(r.createdIds) } else feedback.show(msg)
+        }
+    }
+
     fun pick(item: TmdbItem) {
         if (picking) return
         val existing = entries.orEmpty().firstOrNull { it.movie.tmdbId == item.id }
@@ -330,16 +363,42 @@ fun CatalogScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Catálogo", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
-                    }
-                },
-            )
+            if (selecting) {
+                TopAppBar(
+                    title = { Text("${s.selected.size} seleccionadas", fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { s.selected.clear() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancelar la selección")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("Catálogo", fontWeight = FontWeight.Bold) },
+                    actions = {
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
+                        }
+                    },
+                )
+            }
         },
-        bottomBar = bottomBar,
+        bottomBar = if (selecting) {
+            {
+                androidx.compose.material3.Surface(tonalElevation = 3.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Button(onClick = { batchDialog = true }, modifier = Modifier.weight(1f)) { Text("Agregar a Vistas") }
+                        OutlinedButton(
+                            onClick = { runBatch(false, 0L, 0, "") },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("A Por ver") }
+                    }
+                }
+            }
+        } else bottomBar,
     ) { pad ->
         if (key.isBlank()) {
             Column(
@@ -509,7 +568,11 @@ fun CatalogScreen(
                         }
                         items(shown, key = { it.id }) { movie ->
                             val seen = movie.id in seenIds
-                            MovieTile(movie, seen, watch.any { it.tmdbId == movie.id }) { pick(movie) }
+                            MovieTile(
+                                movie, seen, watch.any { it.tmdbId == movie.id },
+                                selected = movie.id in s.selected,
+                                onLongClick = { if (!seen) toggleSelect(movie) },
+                            ) { if (selecting && !seen) toggleSelect(movie) else pick(movie) }
                         }
                     }
                     if (s.page >= MAX_PAGES && !s.canMore) {
@@ -533,6 +596,26 @@ fun CatalogScreen(
         }
     }
 
+    if (batchDialog) {
+        BatchSeenDialog(
+            count = s.selected.size,
+            onConfirm = { date, precision, medium -> batchDialog = false; runBatch(true, date, precision, medium) },
+            onDismiss = { batchDialog = false },
+        )
+    }
+    batchProgress?.let { done ->
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("Agregando películas…") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LinearProgressIndicator(progress = { done.toFloat() / maxOf(1, s.selected.size) }, modifier = Modifier.fillMaxWidth())
+                    Text("$done de ${s.selected.size}")
+                }
+            },
+        )
+    }
     if (showKeyDialog) {
         KeyDialog(current = key, onSave = { vm.saveApiKey(it) }, onDismiss = { showKeyDialog = false })
     }
@@ -740,13 +823,27 @@ private fun FiltersSheet(s: CatalogState, key: String, region: String, regionNam
 }
 
 @Composable
-private fun MovieTile(item: TmdbItem, seen: Boolean, watching: Boolean, onClick: () -> Unit) {
-    Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun MovieTile(item: TmdbItem, seen: Boolean, watching: Boolean, selected: Boolean = false, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
+    Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
             Poster(
                 item.posterPath?.let { "${Tmdb.IMAGE_BASE}w342$it" },
                 Modifier.fillMaxWidth().aspectRatio(2f / 3f),
             )
+            if (selected) {
+                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = "Seleccionada",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(40.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(6.dp),
+                )
+            }
             if (item.rating > 0 && item.votes > 0) {
                 Text(
                     "★ " + String.format(java.util.Locale.US, "%.1f", item.rating / 2.0),
@@ -894,6 +991,41 @@ private fun KeyDialog(current: String, onSave: (String) -> Unit, onDismiss: () -
         },
         confirmButton = {
             TextButton(onClick = { onSave(value.trim()); onDismiss() }, enabled = value.isNotBlank()) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** Pregunta la fecha y el medio comunes para agregar varias películas a Vistas a la vez. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchSeenDialog(count: Int, onConfirm: (Long, Int, String) -> Unit, onDismiss: () -> Unit) {
+    var today by remember { mutableStateOf(true) }
+    var medium by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Agregar $count películas a Vistas") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Fecha en que las viste", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = today, onClick = { today = true }, label = { Text("Hoy") })
+                    FilterChip(selected = !today, onClick = { today = false }, label = { Text("Sin fecha") })
+                }
+                Text("Medio", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = medium.isEmpty(), onClick = { medium = "" }, label = { Text("Sin especificar") })
+                    MEDIUMS.forEach { m -> FilterChip(selected = medium == m, onClick = { medium = m }, label = { Text(m) }) }
+                }
+                Text(
+                    "Las que ya tengas registradas se omiten. Después puedes calificarlas una por una.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(if (today) todayEpochDay() else 0L, 0, medium) }) { Text("Agregar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )

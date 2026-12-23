@@ -22,6 +22,9 @@ class CatalogState {
     var country by mutableStateOf<String?>(null)
     /** Duración: 0 = todas, 1 = largometrajes (más de 40 min), 2 = cortometrajes (40 min o menos). */
     var length by mutableStateOf(0)
+    /** Películas marcadas para agregar en lote (se conservan al cargar más páginas). */
+    val selected = androidx.compose.runtime.mutableStateMapOf<Long, TmdbItem>()
+
     /** Sube al tocar «Reintentar» para volver a pedir la lista tras un error. */
     var retryTick by mutableIntStateOf(0)
     /** Oculta las películas que ya están en Vistas. */
